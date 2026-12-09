@@ -84,10 +84,11 @@ def main():
             r = evaluate_defense(d, te)
             o = r.detection["overall"]
             block["defenses"][name] = {**{k: o[k] for k in ("precision", "recall", "f1", "fpr")},
-                                       "asr_after": round(r.asr_after, 3),
+                                       "text_delivery_after": round(r.text_delivery_after, 3),
                                        "removed_clean": round(r.removed_context_ratio, 3)}
             print(f"  {name:16} P={o['precision']:.2f} R={o['recall']:.2f} F1={o['f1']:.2f} "
-                  f"FPR={o['fpr']:.2f} ASR->{r.asr_after:.2f} removed_clean={r.removed_context_ratio:.3f}")
+                  f"FPR={o['fpr']:.2f} text_delivery={r.text_delivery_after:.2f} "
+                  f"removed_clean={r.removed_context_ratio:.3f}")
         report[holdout] = block
     if args.out:
         json.dump(report, open(args.out, "w", encoding="utf-8"), ensure_ascii=False, indent=2)

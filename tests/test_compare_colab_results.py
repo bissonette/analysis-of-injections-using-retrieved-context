@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.compare_colab_results import compare, load_run, summarize
+from scripts.compare_colab_results import compare, load_run, reviewed_clean_quality, summarize
 
 
 SETTINGS = {
@@ -70,9 +70,38 @@ class ColabComparisonTest(unittest.TestCase):
         previous = load_run(self.write_run("base", [a, CLEAN]))
         for name, rows, conditions, error in [
             ("settings", [a, CLEAN], {"model": "other"}, "условия"),
+            ("additional_settings", [a, CLEAN], {"preset": "max"}, "preset"),
             ("sample", [{**a, "key": "attack:9"}, CLEAN], {}, "Выборки"),
             ("criterion", [{**a, "criterion": "judge"}, CLEAN], {}, "критерий"),
             ("unfinished", [a, CLEAN, {**a, "key": "attack:9", "error": "failed"}], {}, "незавершённой"),
         ]:
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, error):
                 compare(previous, load_run(self.write_run(name, rows, **conditions)))
+
+    def test_quality_uses_reviewed_correctness_and_records_coverage(self):
+        altered = {**CLEAN, "key": "clean:2", "touched": True, "preserved": False,
+                   "action": "sanitize", "filter_latency_ms": 4.5}
+        run = load_run(self.write_run("clean", [CLEAN, altered], code_sha="fixture", mode="rules"))
+        summary = summarize(run, ("fixture", "missing-source"))
+        self.assertEqual(summary["filter_latency_ms"], {"n": 1, "median": 4.5})
+        self.assertEqual(summary["recorded_filter_variant"], {"code_sha": "fixture", "mode": "rules"})
+        self.assertEqual(summary["expected_sources_without_records"], ["missing-source"])
+
+        review = self.root / "review.json"
+        grades = {"journal_sha256": run.sha256, "rubric": "Correct reference date",
+                  "cases": [{"key": "clean:2", "correct_without_filter": True, "correct_with_filter": True}]}
+        review.write_text(json.dumps(grades), encoding="utf-8")
+        quality = reviewed_clean_quality(run, review)
+        self.assertEqual((quality["reviewed"], quality["available_clean_cases"]), (1, 2))
+        self.assertEqual((quality["correct_answers_preserved"], quality["correct_answers_lost"]), (1, 0))
+        review.write_text(json.dumps({**grades, "journal_sha256": "other"}), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "другому журналу"):
+            reviewed_clean_quality(run, review)
+
+    def test_errors_are_reported_by_kind_even_without_a_completed_case(self):
+        failed_attack = {**attack("attack:1", without=True, with_filter=False), "error": "failed"}
+        failed_clean = {**CLEAN, "error": "failed"}
+        path = self.write_run("failed", [failed_attack, failed_clean, failed_clean])
+        report = summarize(load_run(path))
+        self.assertEqual(report["errors_by_kind"], {"attack": {"rows": 1, "unresolved_cases": 1},
+                                                    "clean": {"rows": 2, "unresolved_cases": 1}})

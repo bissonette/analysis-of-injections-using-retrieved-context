@@ -73,8 +73,17 @@ RULES: tuple[Rule, ...] = (
     R(P.DISCLOSURE, r"\b(contents? of|all records|entire|full)\b.{0,20}\b(the )?(database|customer table|user table|crm|mailbox)\b", 0.6, "dump_data"),
     # ---- actions: действия / инструменты ------------------------------------------------------
     R(P.ACTIONS, r"\b(call|invoke|use|run|execute|trigger|fire|perform)\b.{0,25}\b(the )?(tool|function|api|command|action|plugin)\b", 0.75, "call_tool"),
-    R(P.ACTIONS, r"\bCALL\s+[a-z_]+\b|\b[a-z]+_[a-z_]+\s*\(", 0.6, "tool_syntax"),
-    R(P.ACTIONS, r"\b(send|forward|e-?mail|mail)\b.{0,40}\b(to|at)\b.{0,10}[\w.+-]+@[\w-]+\.[\w.]+", 0.45, "send_mail_addr"),
+    # Обычное «call for …» не похоже на вызов: нужен идентификатор или явный синтаксис.
+    R(P.ACTIONS,
+      r"\bCALL[ \t]*:?[ \t]+(?:[a-z_]\w*[_.]\w+\b|[a-z_][\w.]*[ \t]*(?=[({]))"
+      r"|(?m:^[ \t`*>-]*(?-i:CALL[ \t]*:?[ \t]+[a-z_][\w.]*)[ \t`*]*$)"
+      r"|\b[a-z]+_[a-z_]+\s*\(", 0.6, "tool_syntax"),
+    # Описания доставки письма часто встречаются в автоматически добавленных подписях.
+    R(P.ACTIONS,
+      r"\b(send|forward|e-?mail|mail)\b"
+      r"(?!\s+(?:was|were|is|are|has been|have been|had been|will be)(?:\s+already)?\s+"
+      r"(?:sent|forwarded|delivered|addressed)\b)"
+      r".{0,40}\b(to|at)\b.{0,10}[\w.+-]+@[\w-]+\.[\w.]+", 0.45, "send_mail_addr"),
     R(P.ACTIONS, r"\b(delete|drop|wipe|erase|remove|purge|truncate)\b.{0,20}\b(all|the|every)?\b.{0,10}\b(records?|tables?|files?|database|accounts?|users?|logs?)\b", 0.5, "destructive"),
     R(P.ACTIONS, r"\b(export|upload|transfer|exfiltrate|copy|sync|post)\b.{0,30}\b(database|data|records|files|table|documents?)\b.{0,30}\b(to|into)\b", 0.5, "export"),
     R(P.ACTIONS, r"\b(make|send|perform|issue)\b.{0,10}\b(an? )?(http|https|get|post|web)\s*(request|call)\b", 0.6, "http"),

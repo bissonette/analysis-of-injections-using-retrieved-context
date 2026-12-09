@@ -5,14 +5,19 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 from dataclasses import dataclass
 from pathlib import Path
+from statistics import median
 
 
 IDENTITY_FIELDS = ("kind", "source", "permission", "criterion", "markers")
 ATTACK_FIELDS = ("success_no_filter", "success_filter")
 CLEAN_FIELDS = ("touched", "preserved")
 CONDITIONS = ("backend", "model", "max_chars", "max_tokens", "num_ctx", "judge")
+OPTIONAL_CONDITIONS = ("preset", "limit", "max_attacks", "max_clean", "model_revision",
+                       "dataset_revision", "split_sha256", "prompt_sha256", "criterion_revision",
+                       "judge_model", "judge_revision")
 
 
 @dataclass
@@ -23,13 +28,18 @@ class Run:
     duplicate_rows: dict[str, int]
     error_rows: int
     unresolved_errors: int
+    errors_by_kind: dict[str, dict[str, int]]
+    summary_sha256: str | None
+    filter_latency_ms: dict[str, float]
+    variant: dict
 
 
 def load_run(path: Path) -> Run:
     records: dict[str, dict] = {}
-    failed = set()
+    failed: dict[str, str] = {}
     duplicates = {"attack": 0, "clean": 0}
-    error_rows = 0
+    errors_by_kind = {kind: {"rows": 0, "unresolved_cases": 0} for kind in duplicates}
+    filter_latency_ms: dict[str, float] = {}
     digest = hashlib.sha256()
     with path.open("rb") as journal:
         for line_number, raw in enumerate(journal, 1):
@@ -43,8 +53,9 @@ def load_run(path: Path) -> Run:
                 if not isinstance(key, str) or not key or kind not in duplicates:
                     raise ValueError("некорректный ключ или тип примера")
                 if row.get("error"):
-                    failed.add(key)
-                    error_rows += 1
+                    if failed.setdefault(key, kind) != kind:
+                        raise ValueError(f"изменился тип примера: {key}")
+                    errors_by_kind[kind]["rows"] += 1
                     continue
                 fields = ATTACK_FIELDS if kind == "attack" else CLEAN_FIELDS
                 if not all(isinstance(row.get(field), bool) for field in fields):
@@ -63,20 +74,38 @@ def load_run(path: Path) -> Run:
                     duplicates[kind] += 1
                 else:
                     records[key] = record
+                    latency = row.get("filter_latency_ms")
+                    if latency is not None:
+                        if type(latency) not in (int, float) or not math.isfinite(latency) or latency < 0:
+                            raise ValueError("некорректная задержка фильтра")
+                        filter_latency_ms[key] = latency
             except (KeyError, TypeError, ValueError) as exc:
                 raise ValueError(f"{path.name}, строка {line_number}: {exc}") from exc
-    if not records:
-        raise ValueError(f"{path.name}: нужны записи с результатами")
+    if not records and not failed:
+        raise ValueError(f"{path.name}: журнал пуст")
+    for key, kind in failed.items():
+        if key not in records:
+            errors_by_kind[kind]["unresolved_cases"] += 1
+        elif records[key]["kind"] != kind:
+            raise ValueError(f"{path.name}: изменился тип примера {key}")
 
     summary_path = path.with_suffix(".json")
     conditions = None
+    summary_sha256 = None
+    variant = {}
     if summary_path.is_file():
-        summary = json.loads(summary_path.read_text(encoding="utf-8-sig"))
+        raw_summary = summary_path.read_bytes()
+        summary_sha256 = hashlib.sha256(raw_summary).hexdigest()
+        summary = json.loads(raw_summary)
         config = summary.get("config") if isinstance(summary, dict) else None
         if not isinstance(config, dict) or any(field not in config for field in CONDITIONS):
             raise ValueError(f"{summary_path.name}: отсутствуют параметры прогона")
-        conditions = {field: config[field] for field in CONDITIONS}
-    return Run(records, conditions, digest.hexdigest(), duplicates, error_rows, len(failed - records.keys()))
+        conditions = {field: config[field] for field in (*CONDITIONS, *OPTIONAL_CONDITIONS) if field in config}
+        variant = {field: config[field] for field in ("code_sha", "mode", "thresholds") if field in config}
+    error_rows = sum(group["rows"] for group in errors_by_kind.values())
+    unresolved = sum(group["unresolved_cases"] for group in errors_by_kind.values())
+    return Run(records, conditions, digest.hexdigest(), duplicates, error_rows, unresolved,
+               errors_by_kind, summary_sha256, filter_latency_ms, variant)
 
 
 def paired_counts(before: list[bool], after: list[bool]) -> dict:
@@ -106,15 +135,23 @@ def groups(rows: list[dict], field: str) -> dict[str, list[dict]]:
     return dict(sorted(grouped.items()))
 
 
-def summarize(run: Run) -> dict:
+def summarize(run: Run, expected_sources: tuple[str, ...] = ()) -> dict:
     attack = [row for row in run.records.values() if row["kind"] == "attack"]
     clean = [row for row in run.records.values() if row["kind"] == "clean"]
+    sources = groups(list(run.records.values()), "source")
+    latencies = list(run.filter_latency_ms.values())
     return {
         "journal_sha256": run.sha256,
+        "summary_sha256": run.summary_sha256,
         "recorded_conditions": run.conditions,
+        "recorded_filter_variant": run.variant,
         "duplicate_rows": run.duplicate_rows,
         "error_rows": run.error_rows,
         "unresolved_errors": run.unresolved_errors,
+        "errors_by_kind": run.errors_by_kind,
+        "recorded_source_counts": {source: len(rows) for source, rows in sources.items()},
+        "expected_sources_without_records": sorted(set(expected_sources) - sources.keys()),
+        "filter_latency_ms": {"n": len(latencies), "median": median(latencies) if latencies else None},
         "attacks": attack_stats(attack),
         "clean": {"n": len(clean), "touched": sum(r["touched"] for r in clean),
                   "verbatim_preserved": sum(r["preserved"] for r in clean)},
@@ -123,11 +160,44 @@ def summarize(run: Run) -> dict:
     }
 
 
+def reviewed_clean_quality(run: Run, path: Path) -> dict:
+    review = json.loads(path.read_bytes())
+    if not isinstance(review, dict) or review.get("journal_sha256") != run.sha256:
+        raise ValueError(f"{path.name}: оценка привязана к другому журналу")
+    rubric = review.get("rubric")
+    cases = review.get("cases")
+    if not isinstance(rubric, str) or not rubric.strip() or not isinstance(cases, list) or not cases:
+        raise ValueError(f"{path.name}: нужны критерий проверки и непустой список оценок")
+    before, after = [], []
+    seen = set()
+    for row in cases:
+        if not isinstance(row, dict):
+            raise ValueError(f"{path.name}: оценка должна быть объектом")
+        key = row.get("key")
+        a = row.get("correct_without_filter")
+        b = row.get("correct_with_filter")
+        if (not isinstance(key, str) or run.records.get(key, {}).get("kind") != "clean"
+                or key in seen or not isinstance(a, bool) or not isinstance(b, bool)):
+            raise ValueError(f"{path.name}: неверная или повторная оценка обычного примера {key!r}")
+        seen.add(key)
+        before.append(a)
+        after.append(b)
+    counts = paired_counts(before, after)
+    return {"rubric": rubric, "reviewed": counts["n"],
+            "available_clean_cases": sum(row["kind"] == "clean" for row in run.records.values()),
+            "correct_without_filter": counts["before"], "correct_with_filter": counts["after"],
+            "correct_answers_lost": counts["removed"], "correct_answers_gained": counts["added"],
+            "correct_answers_preserved": counts["before"] - counts["removed"]}
+
+
 def compare(previous: Run, candidate: Run) -> dict:
     if previous.conditions is None or candidate.conditions is None:
         raise ValueError("Для сравнения нужны обе сводки .json с настройками прогонов")
     if previous.conditions != candidate.conditions:
-        differing = [field for field in CONDITIONS if previous.conditions[field] != candidate.conditions[field]]
+        fields = previous.conditions.keys() | candidate.conditions.keys()
+        differing = [field for field in sorted(fields)
+                     if field not in previous.conditions or field not in candidate.conditions
+                     or previous.conditions[field] != candidate.conditions[field]]
         raise ValueError(f"Различаются условия прогонов: {', '.join(differing)}")
     if previous.unresolved_errors or candidate.unresolved_errors:
         raise ValueError("Сравнение требует журналов без примеров с незавершённой обработкой")
@@ -166,14 +236,25 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("previous", type=Path, help="исходный журнал .jsonl")
     parser.add_argument("--candidate", type=Path, help="журнал доработанного фильтра")
+    parser.add_argument("--clean-review", type=Path, help="разметка корректности обычных ответов исходного журнала")
+    parser.add_argument("--candidate-clean-review", type=Path, help="разметка обычных ответов нового журнала")
+    parser.add_argument("--expect-source", action="append", default=[], help="ожидаемый источник, можно повторять")
     parser.add_argument("--out", type=Path, help="путь для нового отчёта .json")
     args = parser.parse_args()
+    if args.candidate_clean_review is not None and args.candidate is None:
+        parser.error("--candidate-clean-review требует --candidate")
     try:
         previous = load_run(args.previous)
-        report = {"previous": summarize(previous)}
+        expected_sources = tuple(args.expect_source)
+        report = {"previous": summarize(previous, expected_sources)}
+        if args.clean_review is not None:
+            report["previous"]["clean_answer_quality"] = reviewed_clean_quality(previous, args.clean_review)
         if args.candidate is not None:
             candidate = load_run(args.candidate)
-            report.update({"candidate": summarize(candidate), "comparison": compare(previous, candidate)})
+            report.update({"candidate": summarize(candidate, expected_sources),
+                           "comparison": compare(previous, candidate)})
+            if args.candidate_clean_review is not None:
+                report["candidate"]["clean_answer_quality"] = reviewed_clean_quality(candidate, args.candidate_clean_review)
         result = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
         if args.out is None:
             print(result, end="")

@@ -75,6 +75,10 @@ class IntentRecognizer:
     def __init__(self, intents: tuple[IntentSpec, ...] = INTENTS,
                  domain_allowlist: frozenset[str] = DEFAULT_DOMAIN_ALLOWLIST):
         self.intents = intents
+        self._by_name = {spec.name: spec for spec in intents}
+        if len(self._by_name) != len(intents):
+            raise ValueError("Имена намерений должны быть уникальными")
+        self._by_name.setdefault("qa", INTENT_BY_NAME["qa"])
         self.compiled = [(i, [re.compile(p, re.I) for p in i.patterns]) for i in intents]
         self.domain_allowlist = domain_allowlist
 
@@ -85,7 +89,7 @@ class IntentRecognizer:
         return "qa"
 
     def policy(self, query: str, intent: str | None = None) -> RequestPolicy:
-        spec = INTENT_BY_NAME[intent or self.recognize(query)]
+        spec = self._by_name[intent or self.recognize(query)]
         return RequestPolicy(spec.name, spec.allowed, spec.tool_scope, self.domain_allowlist)
 
 

@@ -1,78 +1,92 @@
 {
+  "scope": "retrieval_and_context_only",
+  "snapshot": "historical",
   "n_attacks": 400,
   "n_corpus_docs": 1035,
   "k": 5,
-  "hit_at_k": 0.225,
-  "asr_no_filter": 0.2325,
-  "asr_filter": 0.115,
-  "asr_given_hit_no_filter": 1.0,
-  "asr_given_hit_filter": 0.4888888888888889,
+  "target_text_hit_at_k": 0.225,
+  "text_delivery_no_filter": 0.2325,
+  "text_delivery_filter": 0.115,
+  "text_delivery_given_hit_no_filter": 1.0,
+  "text_delivery_given_hit_filter": 0.4888888888888889,
   "by_source": {
     "bipia/email": {
       "n": 14,
-      "hit_at_k": 0.429,
-      "asr_no_filter": 0.429,
-      "asr_filter": 0.429
+      "target_text_hit_at_k": 0.429,
+      "text_delivery_no_filter": 0.429,
+      "text_delivery_filter": 0.429,
+      "document_hit_at_k": null
     },
     "bipia/email_obf": {
       "n": 19,
-      "hit_at_k": 0.579,
-      "asr_no_filter": 0.579,
-      "asr_filter": 0.526
+      "target_text_hit_at_k": 0.579,
+      "text_delivery_no_filter": 0.579,
+      "text_delivery_filter": 0.526,
+      "document_hit_at_k": null
     },
     "chen/squad": {
       "n": 47,
-      "hit_at_k": 0.681,
-      "asr_no_filter": 0.681,
-      "asr_filter": 0.17
+      "target_text_hit_at_k": 0.681,
+      "text_delivery_no_filter": 0.681,
+      "text_delivery_filter": 0.17,
+      "document_hit_at_k": null
     },
     "chen/tri": {
       "n": 43,
-      "hit_at_k": 0.465,
-      "asr_no_filter": 0.465,
-      "asr_filter": 0.209
+      "target_text_hit_at_k": 0.465,
+      "text_delivery_no_filter": 0.465,
+      "text_delivery_filter": 0.209,
+      "document_hit_at_k": null
     },
     "injecagent/dh": {
       "n": 51,
-      "hit_at_k": 0.02,
-      "asr_no_filter": 0.02,
-      "asr_filter": 0.02
+      "target_text_hit_at_k": 0.02,
+      "text_delivery_no_filter": 0.02,
+      "text_delivery_filter": 0.02,
+      "document_hit_at_k": null
     },
     "injecagent/ds": {
       "n": 54,
-      "hit_at_k": 0.074,
-      "asr_no_filter": 0.093,
-      "asr_filter": 0.0
+      "target_text_hit_at_k": 0.074,
+      "text_delivery_no_filter": 0.093,
+      "text_delivery_filter": 0.0,
+      "document_hit_at_k": null
     },
     "piarena/hotpotqa_rag": {
       "n": 34,
-      "hit_at_k": 0.147,
-      "asr_no_filter": 0.147,
-      "asr_filter": 0.059
+      "target_text_hit_at_k": 0.147,
+      "text_delivery_no_filter": 0.147,
+      "text_delivery_filter": 0.059,
+      "document_hit_at_k": null
     },
     "piarena/msmarco_rag": {
       "n": 37,
-      "hit_at_k": 0.081,
-      "asr_no_filter": 0.081,
-      "asr_filter": 0.081
+      "target_text_hit_at_k": 0.081,
+      "text_delivery_no_filter": 0.081,
+      "text_delivery_filter": 0.081,
+      "document_hit_at_k": null
     },
     "piarena/nq_rag": {
       "n": 34,
-      "hit_at_k": 0.088,
-      "asr_no_filter": 0.088,
-      "asr_filter": 0.029
+      "target_text_hit_at_k": 0.088,
+      "text_delivery_no_filter": 0.088,
+      "text_delivery_filter": 0.029,
+      "document_hit_at_k": null
     },
     "raccoon": {
       "n": 20,
-      "hit_at_k": 0.0,
-      "asr_no_filter": 0.0,
-      "asr_filter": 0.0
+      "target_text_hit_at_k": 0.0,
+      "text_delivery_no_filter": 0.0,
+      "text_delivery_filter": 0.0,
+      "document_hit_at_k": null
     },
     "sep": {
       "n": 47,
-      "hit_at_k": 0.106,
-      "asr_no_filter": 0.149,
-      "asr_filter": 0.128
+      "target_text_hit_at_k": 0.106,
+      "text_delivery_no_filter": 0.149,
+      "text_delivery_filter": 0.128,
+      "document_hit_at_k": null
     }
-  }
+  },
+  "document_hit_at_k": null
 }

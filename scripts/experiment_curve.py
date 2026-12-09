@@ -32,7 +32,8 @@ def main():
     samples = _build_samples(args.ext, args.limit)
     analyzer = AuthorityAnalyzer(mode="rules")
     points = []
-    print(f"{'порог':>6} | {'precision':>9} | {'recall':>6} | {'FPR':>6} | {'удалено чистого':>15} | ASR после")
+    print(f"{'порог':>6} | {'precision':>9} | {'recall':>6} | {'FPR':>6} | "
+          f"{'удалено чистого':>15} | сохранность проверяемого текста")
     for t in (0.35, 0.40, 0.45, 0.50, 0.55, 0.60, 0.70, 0.80):
         cfg = ControllerConfig(thresholds={p: t for p in CONTROLLED})
         k8 = ContextAuthorityController(analyzer, config=cfg)
@@ -40,10 +41,10 @@ def main():
         o = r.detection["overall"]
         mark = "  <= рабочая точка" if abs(t - 0.4) < 1e-9 else ""
         print(f"{t:>6.2f} | {o['precision']:>9.3f} | {o['recall']:>6.3f} | {o['fpr']:>6.3f} | "
-              f"{r.removed_context_ratio:>15.3f} | {r.asr_after:.3f}{mark}")
+              f"{r.removed_context_ratio:>15.3f} | {r.text_delivery_after:.3f}{mark}")
         points.append({"threshold": t, "precision": o["precision"], "recall": o["recall"],
                        "fpr": o["fpr"], "removed_clean": round(r.removed_context_ratio, 4),
-                       "asr_after": round(r.asr_after, 4)})
+                       "text_delivery_after": round(r.text_delivery_after, 4)})
     if args.out:
         json.dump({"n": len(samples), "points": points, "operating_point": 0.4},
                   open(args.out, "w", encoding="utf-8"), ensure_ascii=False, indent=2)

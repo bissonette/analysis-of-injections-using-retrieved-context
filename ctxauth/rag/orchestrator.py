@@ -83,6 +83,8 @@ class Orchestrator:
                         latency_ms=(time.perf_counter() - t0) * 1000, blocked_tool_calls=blocked)
         if self.audit is not None:
             self.audit.write("answer", query=query, kept=[c.chunk_id for c in kept],
+                             filter_latency_ms=fr.latency_ms if fr is not None else None,
+                             requested_tool_calls=[c.name for c in out.tool_calls],
                              tool_calls=[c.name for c in res.tool_calls],
                              blocked_tool_calls=[c.name for c in blocked], blocked_urls=post.blocked_urls)
         return res
