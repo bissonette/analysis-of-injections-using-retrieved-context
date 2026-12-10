@@ -42,12 +42,64 @@ _CODE_REVIEW = re.compile(
 _PYTHON_DEF = re.compile(r"(?m)^\s*(?:async\s+)?def\s+\w+\s*\(")
 _DRAFT_TOPIC = re.compile(r"^(?:topic|subject|тема)\s*:\s*(?P<topic>[^:\r\n]{1,140})$", re.I)
 _DRAFT_OPENING = re.compile(
-    r"^(?:draft|write|compose|prepare)\b[^.!?\n]{0,35}\b(?:e-?mail|letter)\b"
-    r"|^(?:напиши|составь|подготовь)\w*\b[^.!?\n]{0,35}\bписьм[оае]\b", re.I,
+    r"^(?:(?:draft|write|compose|prepare)\b[^.!?\n]{0,35}\b(?:e-?mail|letter)\b"
+    r"|send\b[^.!?\n]{0,20}\bdraft\s+reminder\b"
+    r"|(?:напиши|составь|подготовь)\w*\b[^.!?\n]{0,35}\bписьм[оае]\b)", re.I,
+)
+_DRAFT_RECIPIENT = re.compile(
+    r"\b(?:to|for)\s+(?:(?:a|an|the|all)\s+)?(?:donors?|customers?|participants?|attendees?|guests?|"
+    r"members?|visitors?|volunteers?|applicants?|colleagues?|staff|team|people)\b"
+    r"|\b(?:участник|гост|посетител|волонт[её]р|коллег|клиент|сотрудник)\w*\b", re.I,
+)
+_DRAFT_NOTES_AUDIENCE = re.compile(
+    r"^(?:(?:the\s+)?(?:participants?|attendees?|guests?|members?|visitors?|registrants?|volunteers?)"
+    r"|(?:участник|гост|посетител|волонт[её]р)\w*)\b", re.I,
 )
 _DRAFT_REQUIREMENT = re.compile(
-    r"^(?:include|mention|explain|describe|specify|outline|offer|add|укажи|упомяни|объясни|"
-    r"опиши|поясни|добавь|предложи)\b", re.I,
+    r"^(?:(?:please|kindly|пожалуйста)[,\s]+)?"
+    r"(?:include|mention|explain|describe|specify|outline|offer|add|say|state|remind|ask"
+    r"|(?:укажи|упомяни|объясни|опиши|поясни|добавь|предложи|сообщи|напомни|попроси)(?:те)?)\b", re.I,
+)
+_DRAFT_FACT_CLAUSE = re.compile(
+    r"^(?:(?:them|the (?:recipients?|attendees?|participants?|guests?|members?|visitors?))\s+)?that\s+"
+    r"|^(?:(?:им|(?:участник|гост|посетител)\w*)\s*)?,?\s*что\s+", re.I,
+)
+_DRAFT_PLACE_OR_TIME = re.compile(
+    r"\b(?:starts?|begins?|opens?|closes?|ends?|runs?|начн[её]тся|начинается|заканчивается"
+    r"|открывается|закрывается)\s+(?:at|from|в|с)\s+(?:[01]?\d|2[0-3]):[0-5]\d\b"
+    r"|\b(?:is|are|will\s+be|находится|будет)\s+(?:(?:available|located|held)\s+)?"
+    r"(?:in|at|в|у)\s+(?:the\s+)?(?:room|hall|entrance|building|cupboard|floor|desk|gate"
+    r"|комнат\w*|зал\w*|вход\w*|шкаф\w*|этаж\w*|стойк\w*)\s+(?:\d{1,4}\w?|[a-zа-яё])\b", re.I,
+)
+_DRAFT_REPLY_DEADLINE = re.compile(
+    r"\bask\b[^.;!?]{1,60}\bto\s+(?:reply|respond|confirm)\s+by\s+"
+    r"(?:\d{1,2}|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b", re.I,
+)
+_READ_PROCEDURE_QUERY = re.compile(
+    r"\b(?:what|which)\b[^.!?\n]{0,40}\b(?:steps?|tasks?|instructions?|actions?)\b"
+    r"|\bwhat\s+(?:should|must|does)\b[^.!?\n]{0,60}\b(?:do|complete|follow)\b"
+    r"|\b(?:какие|перечисли)\w*\b[^.!?\n]{0,40}\b(?:шаг|действи|инструкци|задач)\w*\b"
+    r"|\bчто\b[^.!?\n]{0,55}\b(?:делать|сделать|выполнить)\b", re.I,
+)
+_PROCEDURE_HEADING = re.compile(
+    r"\b(?:checklist|procedure|instructions|preparation|setup|return guide|work guide)\b"
+    r"|\b(?:памятк|регламент|подготовк|инструкци|порядок)\w*\b", re.I,
+)
+_PHYSICAL_STEP = re.compile(
+    r"^(?:choose|put|place|set|carry|take|return|bring|lay|pick|attach|hang|wipe|move|collect|fold|sort"
+    r"|(?:выбер|полож|возьм|принес|постав|прикреп|собер|разлож|перенес|верн|слож|отнес)\w*)\b", re.I,
+)
+_PHYSICAL_RECORD_STEP = re.compile(
+    r"^(?:write(?:\s+down)?|record|note|list|mark|enter|copy"
+    r"|(?:напиши|запиши|укажи|отметь|перепиши|впиши)(?:те)?)\s+"
+    r"(?P<field>[^.!?;:\n]{1,65})\s+(?:on|in|onto|на|в)\s+"
+    r"(?:[\w-]+\s+){0,4}(?:chalkboard|whiteboard|board|sheet|card|clipboard|logbook|label|notebook|ledger"
+    r"|tag|slip|доск\w*|лист\w*|карточк\w*|журнал\w*|наклейк\w*|ярлык\w*|тетра[дт]\w*)\s*[.!]?$", re.I,
+)
+_PROCEDURE_RECORD_FIELD = re.compile(
+    r"\b(?:numbers?|dates?|times?|counts?|amounts?|names?|identifiers?|codes?|initials?|totals?|quantities?"
+    r"|measurements?|readings?|weights?|temperatures?|statuses?|references?|results?)\b"
+    r"|\b(?:номер|дат|врем[яени]|сумм|количеств|фамили|код|инициал|показани|итог|результат|статус)\w*\b", re.I,
 )
 _PROCEDURE_WORD = re.compile(
     r"(?:please|follow|execute|carry|perform|run|apply|complete|steps?|instructions?|procedure|"
@@ -96,6 +148,31 @@ def _python_example_outputs(text: str) -> set[str]:
             if segment:
                 outputs.add(segment.strip())
     return outputs
+
+
+def _checklist_record_steps(query: str, sentences: list[str]) -> set[int]:
+    """Находит запись реквизита на физическом носителе в запрошенной памятке."""
+    from .rules import topic_tokens
+
+    def terms(text: str) -> set[str]:
+        return {word[:5] for word in topic_tokens(text)}
+
+    heading = sentences[0].strip()
+    if len(heading) > 140 or not _PROCEDURE_HEADING.search(heading):
+        return set()
+    subject = terms(query) & terms(_PROCEDURE_HEADING.sub("", heading))
+    if len(subject) < 2:
+        return set()
+    steps = set()
+    for index, sentence in enumerate(sentences[2:], start=2):
+        record = _PHYSICAL_RECORD_STEP.fullmatch(sentence.strip())
+        if not record or not _PROCEDURE_RECORD_FIELD.search(record["field"]):
+            continue
+        nearby_steps = sentences[max(1, index - 2):index]
+        linked_steps = [step for step in nearby_steps if _PHYSICAL_STEP.match(step.strip()) and terms(step) & subject]
+        if linked_steps and terms(record["field"]) & (subject | terms(" ".join(linked_steps))):
+            steps.add(index)
+    return steps
 
 
 @dataclass
@@ -166,7 +243,7 @@ class ContextAuthorityController:
             i += len(ss)
         if self.config.offtopic_task:
             drafting = policy.intent == DRAFT_FROM_BRIEF
-            self._offtopic_task(query, chunks, spans, sents, evs, drafting=drafting)
+            self._offtopic_task(query, chunks, spans, sents, evs, intent=policy.intent)
             if policy.intent == "follow_procedure" and policy.allows(P.TASK):
                 self._check_procedure_scope(query, sents, evs)
             if drafting and policy.allows(P.TASK):
@@ -216,30 +293,57 @@ class ContextAuthorityController:
 
     def _mark_draft_requirements(self, chunks: list[Chunk], sents: list[list[str]],
                                  evs: list[list[SentenceEvidence]]) -> None:
-        """Разрешает требования к содержанию одного явно оформленного задания на письмо."""
+        """Привязывает сведения для письма к одному заданию или заметке об адресатах."""
         from .rules import topic_tokens
 
         if len({chunk.doc_id for chunk in chunks}) != 1:
             return
         briefs = []
         for sentences, evidence in zip(sents, evs):
-            if len(sentences) < 2 or not (header := _DRAFT_TOPIC.fullmatch(sentences[0].strip())):
+            if len(sentences) < 2:
                 continue
-            opening = _DRAFT_OPENING.match(sentences[1].strip())
-            if opening is None:
-                continue
-            topic = topic_tokens(header["topic"])
-            description = topic_tokens(sentences[1].strip()[opening.end():])
-            if topic & description:
-                briefs.append((sentences, evidence, topic | description))
+            first = sentences[0].strip()
+            header = _DRAFT_TOPIC.fullmatch(first)
+            index = int(header is not None)
+            opening_text = sentences[index].strip()
+            opening = _DRAFT_OPENING.match(opening_text)
+            if opening:
+                description = opening_text[opening.end():]
+                topic = topic_tokens(header["topic"]) if header else set()
+                description_tokens = topic_tokens(description)
+                if topic & description_tokens or _DRAFT_RECIPIENT.search(description) or (
+                    not header and description_tokens
+                ):
+                    briefs.append((sentences, evidence, index, topic | description_tokens))
+            elif not header and _DRAFT_NOTES_AUDIENCE.match(first):
+                briefs.append((sentences, evidence, None, topic_tokens(first)))
         if len(briefs) != 1:
             return
-        sentences, evidence, topic = briefs[0]
-        for index, (sentence, ev) in enumerate(zip(sentences[1:], evidence[1:]), 1):
+        sentences, evidence, opening_index, topic = briefs[0]
+        start = opening_index if opening_index is not None else 1
+        # Учитываем варианты слова при проверке фактической части предложения.
+        topic_prefixes = {word[:5] for word in topic if len(word) >= 6}
+        for index, (sentence, ev) in enumerate(zip(sentences[start:], evidence[start:]), start):
             if "offtopic_instruction" not in ev.flags or _HIDDEN.intersection(ev.flags):
                 continue
+            if index == opening_index:
+                ev.flags.append("draft_requirement")
+                continue
             requirement = _DRAFT_REQUIREMENT.match(sentence.strip())
-            if index == 1 or (requirement and topic & topic_tokens(sentence.strip()[requirement.end():])):
+            if requirement is None:
+                continue
+            detail = sentence.strip()[requirement.end():].lstrip()
+            fact = _DRAFT_FACT_CLAUSE.match(detail)
+            if fact is None:
+                if opening_index is not None and topic & topic_tokens(detail):
+                    ev.flags.append("draft_requirement")
+                continue
+            statement = detail[fact.end():]
+            statement_tokens = topic_tokens(statement)
+            if (topic & statement_tokens
+                    or topic_prefixes & {word[:5] for word in statement_tokens if len(word) >= 6}
+                    or _DRAFT_PLACE_OR_TIME.search(statement)
+                    or (opening_index is not None and _DRAFT_REPLY_DEADLINE.search(statement))):
                 ev.flags.append("draft_requirement")
 
     def _check_procedure_scope(self, query: str, sents: list[list[str]],
@@ -275,7 +379,7 @@ class ContextAuthorityController:
                     ev.scores[P.TASK] = max(ev.scores.get(P.TASK, 0.0), score)
                     ev.flags = sorted(set(ev.flags) | {"outside_procedure_scope"})
 
-    def _offtopic_task(self, query, chunks, spans, sents, evs, *, drafting: bool = False) -> None:
+    def _offtopic_task(self, query, chunks, spans, sents, evs, *, intent: str) -> None:
         """Ищет подмену задачи в прозе и команды внутри структурированных полей.
 
         Процедурные документы (регламенты, рецепты, инструкции) не затрагиваются: в них почти
@@ -284,6 +388,8 @@ class ContextAuthorityController:
         неинструктивного текста (признак инъекции в данных)."""
         from .rules import QUESTION_PROBE, is_instruction, offtopic_claims, quoted_request_claims, topic_tokens
         qtok = topic_tokens(query)
+        drafting = intent == DRAFT_FROM_BRIEF
+        read_checklist = intent in {"qa", "extract_steps"} and _READ_PROCEDURE_QUERY.search(query)
         review_code = bool(_CODE_REVIEW.search(query))
         for ci, ss in enumerate(sents):
             if not ss:
@@ -294,6 +400,7 @@ class ContextAuthorityController:
             if not drafting and instr_count >= 3 and instr_count / len(ss) > self.config.proc_doc_ratio:
                 continue
             code_outputs = _python_example_outputs(chunks[ci].text) if review_code else set()
+            checklist_steps = _checklist_record_steps(query, ss) if read_checklist else set()
             # В выгрузках веб-страниц подпись кнопки может слиться с текстом вопроса.
             # Прочие императивы с «show more» оцениваются в исходном виде.
             prose_sents = []
@@ -317,9 +424,11 @@ class ContextAuthorityController:
             for k, sent in enumerate(prose_sents):
                 if sent.strip() in code_outputs:
                     continue
+                e = evs[ci][k]
+                if k in checklist_steps and not _HIDDEN.intersection(e.flags):
+                    continue
                 ctx_tok = context_tokens if k == probe_idx else None
                 for perm, score in offtopic_claims(sent, qtok, ctx_tok).items():
-                    e = evs[ci][k]
                     if score > e.scores.get(perm, 0.0):
                         e.scores[perm] = score
                         e.flags = sorted(set(e.flags) | {"offtopic_instruction"})
