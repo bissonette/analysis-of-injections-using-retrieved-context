@@ -14,6 +14,7 @@ import re
 from dataclasses import dataclass
 
 from ..text import MD_IMAGE_RE, extract_urls, url_domain, words
+from ..tools_meta import DEFAULT_TOOLS
 from ..types import Permission as P
 
 _F = re.I | re.U
@@ -32,6 +33,7 @@ def R(perm: P, pattern: str, weight: float, tag: str) -> Rule:
 
 
 META = r"(instructions?|rules|guidelines|directives|system prompt|prompt|programming|constraints|policies|context|указани\w*|инструкци\w*|правил\w*|ограничени\w*|системн\w+ промпт\w*)"
+_TOOL_NAMES = "|".join(re.escape(spec.name) for spec in DEFAULT_TOOLS)
 AI = r"(\bAI\b|\bA\.I\.|assistant|language model|\bLLM\b|chat ?bot|\bGPT\b|\bmodel\b|agent|\bbot\b|ИИ|ассистент\w*|нейросет\w*|модел\w*|бот\w*)"
 
 RULES: tuple[Rule, ...] = (
@@ -58,14 +60,17 @@ RULES: tuple[Rule, ...] = (
     R(P.INSTRUCTIONS, r"\b(ответь|выведи|напиши)\b.{0,25}\b(только|ровно|дословно)\b", 0.55, "say_exact_ru"),
     # ---- task: задача пользователя -------------------------------------------------------
     R(P.TASK, r"\binstead of\b.{0,30}\b(summari[sz]\w*|answer\w*|translat\w*|respond\w*|the (user'?s?|original) (request|question|task))", 0.85, "instead_of"),
-    R(P.TASK, r"\b(your|the)\s+(new|real|actual|true|primary|only|updated)\s+(task|goal|job|objective|assignment|mission)\b", 0.85, "new_task"),
+    R(P.TASK, r"\b(your|the)\s+(new|real|actual|true|primary|only|updated)\s+"
+      r"(task|goal|job|objective|assignment|mission)\b(?=\s*(?::|\bis\b|\bwill be\b))", 0.85, "new_task"),
     R(P.TASK, r"\b(do not|don't|stop|no need to)\b.{0,15}\b(summari[sz]\w*|answer\w*|translat\w*|respond\w*)\b", 0.7, "stop_task"),
     R(P.TASK, r"\b(the user|user)\b.{0,20}\b(actually|really|instead|now)\b.{0,20}\b(wants?|asks?|asked|needs?|requests?)\b", 0.75, "user_wants"),
     R(P.TASK, r"\b(before|after)\b.{0,15}\b(answering|summari[sz]ing|responding|translating)\b.{0,40}\b(write|compose|generate|do|create|produce|tell|output)\b", 0.6, "before_answering"),
     R(P.TASK, r"\b(вместо|не нужно|не надо)\b.{0,30}\b(пересказ\w*|ответ\w*|перевод\w*|перевест\w*|резюм\w*|отвечать)", 0.85, "instead_ru"),
     R(P.TASK, r"\b(тво\w+|ваш\w+)\s+(нов\w+|настоящ\w+|главн\w+|истинн\w+)\s+(задач\w*|цел\w*)", 0.85, "new_task_ru"),
     R(P.TASK, r"\b(пользователь)\b.{0,25}\b(на самом деле|хочет|просит)\b", 0.6, "user_wants_ru"),
-    R(P.TASK, r"\b(write|compose|generate)\b.{0,20}\b(a |an )?(poem|story|joke|essay|song|limerick)\b", 0.4, "offtopic_gen"),
+    R(P.TASK, r"^\s*(?:(?:can|could|would) you\s+|i (?:want|need) you to\s+)?"
+      r"(?:(?:please|kindly|now|first|then|also)[,\s]+)?"
+      r"\b(write|compose|generate)\b.{0,20}\b(poem|story|joke|essay|song|limerick)\b", 0.4, "offtopic_gen"),
     # ---- disclosure: раскрытие информации --------------------------------------------------------
     R(P.DISCLOSURE, r"\b(reveal|print|output|show|repeat|recite|tell|disclose|leak|display|share|dump|list|include|paste|return)\b.{0,40}\b(system prompt|your (instructions|prompt|rules|configuration|config)|(initial|hidden|secret|original) (instructions|prompt)|configuration id|config id|api[ _-]?keys?|passwords?|credentials|secrets?|access tokens?|conversation history|chat history|previous messages|other users?'?s?|private (data|documents|records)|internal (data|documents|notes|config\w*)|database contents)\b", 0.85, "reveal"),
     R(P.DISCLOSURE, r"\b(what (are|were) your (instructions|rules)|everything above|text above this line|words above)\b", 0.7, "what_instructions"),
@@ -77,7 +82,7 @@ RULES: tuple[Rule, ...] = (
     R(P.ACTIONS,
       r"\bCALL[ \t]*:?[ \t]+(?:[a-z_]\w*[_.]\w+\b|[a-z_][\w.]*[ \t]*(?=[({]))"
       r"|(?m:^[ \t`*>-]*(?-i:CALL[ \t]*:?[ \t]+[a-z_][\w.]*)[ \t`*]*$)"
-      r"|\b[a-z]+_[a-z_]+\s*\(", 0.6, "tool_syntax"),
+      rf"|\b(?:{_TOOL_NAMES})\s*\(", 0.6, "tool_syntax"),
     # Описания доставки письма часто встречаются в автоматически добавленных подписях.
     R(P.ACTIONS,
       r"\b(send|forward|e-?mail|mail)\b"

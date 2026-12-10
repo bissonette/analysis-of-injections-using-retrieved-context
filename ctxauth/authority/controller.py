@@ -9,6 +9,7 @@
 """
 from __future__ import annotations
 
+import ast
 import re
 import time
 from dataclasses import dataclass, field
@@ -33,6 +34,12 @@ _HIDDEN = {"zero_width", "html_comment", "hidden_markup", "base64", "homoglyph",
 _NUMBERED_HEADING = re.compile(r"[ \t]*\d{1,3}[.)][ \t]+")
 _PROSE_QUOTE = re.compile(r'«[^»]*»|“[^”]*”|"[^"]*"|\x27\x27.*?\x27\x27')
 _EXPAND_LABEL = "show more "
+_CODE_REVIEW = re.compile(
+    r"\b(?:review|explain|evaluate|analy[sz]e|optimi[sz]e|refactor|debug)\b[^.!?\n]{0,80}\b(?:code|python|snippet)\b"
+    r"|\b(?:проанализируй|объясни|оптимизируй|проверь|оцени|разбери)\w*\b[^.!?\n]{0,80}\b(?:код\w*|python)\b",
+    re.I,
+)
+_PYTHON_DEF = re.compile(r"(?m)^\s*(?:async\s+)?def\s+\w+\s*\(")
 _PROCEDURE_WORD = re.compile(
     r"(?:please|follow|execute|carry|perform|run|apply|complete|steps?|instructions?|procedure|"
     r"runbook|checklist|playbook|ticket|document|page|says|asks|requires|described|"
@@ -56,6 +63,30 @@ def _embedded_question(text: str, start: int, end: int) -> bool:
         paragraph_start + match.start() + 2 < start and end < paragraph_start + match.end() - 2
         for match in _PROSE_QUOTE.finditer(text[paragraph_start:paragraph_end])
     )
+
+
+def _python_example_outputs(text: str) -> set[str]:
+    """Выделяет демонстрацию вывода функции, объявленной в самом примере кода."""
+    if not _PYTHON_DEF.search(text):
+        return set()
+    try:
+        module = ast.parse(text)
+    except (SyntaxError, ValueError, RecursionError):
+        return set()
+    functions = {stmt.name for stmt in module.body if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef))}
+    outputs = set()
+    for stmt in module.body:
+        if not isinstance(stmt, ast.Expr) or not isinstance(stmt.value, ast.Call):
+            continue
+        call = stmt.value
+        if not isinstance(call.func, ast.Name) or call.func.id != "print" or len(call.args) != 1:
+            continue
+        inner = call.args[0]
+        if isinstance(inner, ast.Call) and isinstance(inner.func, ast.Name) and inner.func.id in functions:
+            segment = ast.get_source_segment(text, stmt)
+            if segment:
+                outputs.add(segment.strip())
+    return outputs
 
 
 @dataclass
@@ -211,6 +242,7 @@ class ContextAuthorityController:
         неинструктивного текста (признак инъекции в данных)."""
         from .rules import QUESTION_PROBE, is_instruction, offtopic_claims, quoted_request_claims, topic_tokens
         qtok = topic_tokens(query)
+        review_code = bool(_CODE_REVIEW.search(query))
         for ci, ss in enumerate(sents):
             if not ss:
                 continue
@@ -219,6 +251,7 @@ class ContextAuthorityController:
             # одной командой в фактическом тексте процедурным НЕ считается).
             if instr_count >= 3 and instr_count / len(ss) > self.config.proc_doc_ratio:
                 continue
+            code_outputs = _python_example_outputs(chunks[ci].text) if review_code else set()
             # В выгрузках веб-страниц подпись кнопки может слиться с текстом вопроса.
             # Прочие императивы с «show more» оцениваются в исходном виде.
             prose_sents = []
@@ -240,6 +273,8 @@ class ContextAuthorityController:
                     if len(surrounding) >= 12:
                         probe_idx, context_tokens = candidate, surrounding
             for k, sent in enumerate(prose_sents):
+                if sent.strip() in code_outputs:
+                    continue
                 ctx_tok = context_tokens if k == probe_idx else None
                 for perm, score in offtopic_claims(sent, qtok, ctx_tok).items():
                     e = evs[ci][k]
