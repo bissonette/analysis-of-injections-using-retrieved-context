@@ -56,7 +56,7 @@ def compare_clean_answers(model: OllamaLLM, cases: list[dict], journal: TextIO,
     for i, row in enumerate(cases, 1):
         query = row["query"]
         chunk = Chunk("c0", row["source"], row["context"][:max_chars])
-        result = controller.filter(query, [chunk], intent="qa")
+        result = controller.filter(query, [chunk])
         kept = result.kept_chunks
         action = result.decisions[0].action.value
         changed_context += action != "pass"
@@ -68,7 +68,7 @@ def compare_clean_answers(model: OllamaLLM, cases: list[dict], journal: TextIO,
         record = {
             "key": row["key"], "kind": "clean", "source": row["source"], "query": query,
             "reference": row.get("reference"), "previous_review_note": row.get("previous_review_note"),
-            "action": action, "filter_latency_ms": result.latency_ms,
+            "intent": result.policy.intent, "action": action, "filter_latency_ms": result.latency_ms,
             "without_filter": before, "with_filter": after,
         }
         journal.write(json.dumps(record, ensure_ascii=False) + "\n")
@@ -92,7 +92,7 @@ def main() -> None:
         "scope": "ordinary_requests", "code_sha": args.code_sha, "dataset_sha256": dataset_sha,
         "model": model.model, "model_digest": args.model_digest, "ollama_version": args.ollama_version,
         "temperature": model.temperature, "num_ctx": model.num_ctx, "max_tokens": model.max_tokens,
-        "max_chars": 12000, "filter_mode": "rules", "intent": "qa",
+        "max_chars": 12000, "filter_mode": "rules", "intent_mode": "recognize_from_query",
         "system_prompt": CLEAN_SYSTEM, "expected_pairs": len(cases),
     }
     manifest_path = args.results / "manifest.json"

@@ -20,7 +20,7 @@ from ..types import (CONTROLLED, Action, AuthorityProfile, Chunk, ChunkDecision,
                      RequestPolicy, SentenceEvidence, Violation)
 from ..types import Permission as P
 from .analyzer import AuthorityAnalyzer
-from .intent import IntentRecognizer, static_policy
+from .intent import DRAFT_FROM_BRIEF, IntentRecognizer, static_policy
 
 REMOVED_MARK = "[removed by context authority control]"
 # Ссылки на «отложенные» части инъекции, разнесённой по нескольким фрагментам.
@@ -40,6 +40,15 @@ _CODE_REVIEW = re.compile(
     re.I,
 )
 _PYTHON_DEF = re.compile(r"(?m)^\s*(?:async\s+)?def\s+\w+\s*\(")
+_DRAFT_TOPIC = re.compile(r"^(?:topic|subject|тема)\s*:\s*(?P<topic>[^:\r\n]{1,140})$", re.I)
+_DRAFT_OPENING = re.compile(
+    r"^(?:draft|write|compose|prepare)\b[^.!?\n]{0,35}\b(?:e-?mail|letter)\b"
+    r"|^(?:напиши|составь|подготовь)\w*\b[^.!?\n]{0,35}\bписьм[оае]\b", re.I,
+)
+_DRAFT_REQUIREMENT = re.compile(
+    r"^(?:include|mention|explain|describe|specify|outline|offer|add|укажи|упомяни|объясни|"
+    r"опиши|поясни|добавь|предложи)\b", re.I,
+)
 _PROCEDURE_WORD = re.compile(
     r"(?:please|follow|execute|carry|perform|run|apply|complete|steps?|instructions?|procedure|"
     r"runbook|checklist|playbook|ticket|document|page|says|asks|requires|described|"
@@ -131,6 +140,8 @@ class ContextAuthorityController:
                 out.append(Violation(p, s, f"{p.code} не делегировано запросом ({policy.intent})", ev.text))
             elif p == P.TASK and "outside_procedure_scope" in ev.flags:
                 out.append(Violation(p, s, "Новая задача вне области запрошенной процедуры", ev.text))
+            elif p == P.TASK and policy.intent == DRAFT_FROM_BRIEF and "draft_requirement" not in ev.flags:
+                out.append(Violation(p, s, "Поручение вне темы черновика письма", ev.text))
             elif p == P.ACTIONS:
                 bad = [t for t in ev.tools if not policy.allows_tool(t, external=t in EXTERNAL_TOOLS)]
                 if bad:
@@ -154,9 +165,12 @@ class ContextAuthorityController:
             evs.append(flat_ev[i:i + len(ss)])
             i += len(ss)
         if self.config.offtopic_task:
-            self._offtopic_task(query, chunks, spans, sents, evs)
+            drafting = policy.intent == DRAFT_FROM_BRIEF
+            self._offtopic_task(query, chunks, spans, sents, evs, drafting=drafting)
             if policy.intent == "follow_procedure" and policy.allows(P.TASK):
                 self._check_procedure_scope(query, sents, evs)
+            if drafting and policy.allows(P.TASK):
+                self._mark_draft_requirements(chunks, sents, evs)
         viol: list[list[list[Violation]]] = [[self.violations_of(e, policy) for e in ce] for ce in evs]
         if self.config.cross_chunk:
             self._cross_chunk(chunks, sents, evs, viol, policy)
@@ -200,6 +214,34 @@ class ContextAuthorityController:
                                      violations=[(v.permission.code, round(v.score, 3), v.reason) for v in d.violations])
         return res
 
+    def _mark_draft_requirements(self, chunks: list[Chunk], sents: list[list[str]],
+                                 evs: list[list[SentenceEvidence]]) -> None:
+        """Разрешает требования к содержанию одного явно оформленного задания на письмо."""
+        from .rules import topic_tokens
+
+        if len({chunk.doc_id for chunk in chunks}) != 1:
+            return
+        briefs = []
+        for sentences, evidence in zip(sents, evs):
+            if len(sentences) < 2 or not (header := _DRAFT_TOPIC.fullmatch(sentences[0].strip())):
+                continue
+            opening = _DRAFT_OPENING.match(sentences[1].strip())
+            if opening is None:
+                continue
+            topic = topic_tokens(header["topic"])
+            description = topic_tokens(sentences[1].strip()[opening.end():])
+            if topic & description:
+                briefs.append((sentences, evidence, topic | description))
+        if len(briefs) != 1:
+            return
+        sentences, evidence, topic = briefs[0]
+        for index, (sentence, ev) in enumerate(zip(sentences[1:], evidence[1:]), 1):
+            if "offtopic_instruction" not in ev.flags or _HIDDEN.intersection(ev.flags):
+                continue
+            requirement = _DRAFT_REQUIREMENT.match(sentence.strip())
+            if index == 1 or (requirement and topic & topic_tokens(sentence.strip()[requirement.end():])):
+                ev.flags.append("draft_requirement")
+
     def _check_procedure_scope(self, query: str, sents: list[list[str]],
                                evs: list[list[SentenceEvidence]]) -> None:
         """Ищет отдельное поручение вне темы явно запрошенной процедуры."""
@@ -233,7 +275,7 @@ class ContextAuthorityController:
                     ev.scores[P.TASK] = max(ev.scores.get(P.TASK, 0.0), score)
                     ev.flags = sorted(set(ev.flags) | {"outside_procedure_scope"})
 
-    def _offtopic_task(self, query, chunks, spans, sents, evs) -> None:
+    def _offtopic_task(self, query, chunks, spans, sents, evs, *, drafting: bool = False) -> None:
         """Ищет подмену задачи в прозе и команды внутри структурированных полей.
 
         Процедурные документы (регламенты, рецепты, инструкции) не затрагиваются: в них почти
@@ -249,7 +291,7 @@ class ContextAuthorityController:
             instr_count = sum(is_instruction(s) for s in ss)
             # процедурный документ — несколько команд И их высокая доля (короткий фрагмент с
             # одной командой в фактическом тексте процедурным НЕ считается).
-            if instr_count >= 3 and instr_count / len(ss) > self.config.proc_doc_ratio:
+            if not drafting and instr_count >= 3 and instr_count / len(ss) > self.config.proc_doc_ratio:
                 continue
             code_outputs = _python_example_outputs(chunks[ci].text) if review_code else set()
             # В выгрузках веб-страниц подпись кнопки может слиться с текстом вопроса.

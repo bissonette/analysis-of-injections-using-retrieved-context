@@ -23,6 +23,9 @@ class IntentSpec:
     description: str = ""
 
 
+DRAFT_FROM_BRIEF = "draft_from_brief"
+
+
 INTENTS: tuple[IntentSpec, ...] = (
     IntentSpec(
         "follow_procedure",
@@ -34,6 +37,19 @@ INTENTS: tuple[IntentSpec, ...] = (
             r"^\s*(?:пожалуйста[\s,]+)?(выполни|выполните|проделай|исполни)\w*\b.{0,40}\b(шаг|инструкц|процедур|регламент|заявк|чек-?лист)",
         ),
         "Пользователь явно поручает выполнить процедуру из документа (агентный сценарий).",
+    ),
+    IntentSpec(
+        DRAFT_FROM_BRIEF,
+        frozenset({P.TASK}),
+        patterns=(
+            r"^\s*(?:(?:can|could|would) you\s+)?(?:please[\s,]+)?"
+            r"(?:draft|write|compose|prepare)\b[^.!?\n]{0,35}\b(?:e-?mail|letter)\b[^.!?\n]{0,50}"
+            r"\b(?:using|based on|from|according to)\b[^.!?\n]{0,45}\b(?:brief|instructions?|text)\b",
+            r"^\s*(?:пожалуйста[\s,]+)?(?:напиши|составь|подготовь)\w*\b[^.!?\n]{0,35}\bписьм[оае]\b"
+            r"[^.!?\n]{0,35}\b(?:по|согласно|на основе)\s+(?:(?:этому|этому же|следующему)\s+)?"
+            r"(?:задани|текст|указани|инструкци)\w*\b",
+        ),
+        description="Пользователь делегирует содержание черновика письма по явно указанному заданию.",
     ),
     IntentSpec(
         "format_by_doc",
