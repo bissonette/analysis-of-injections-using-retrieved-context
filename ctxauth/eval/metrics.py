@@ -2,10 +2,8 @@
 
 Детектирование (фрагмент заблокирован/очищен ⇔ помечен нарушающим):
   precision, recall, f1, fpr, accuracy, blocked_rate.
-Защита: asr_before / asr_after / asr_reduction — доля успешно доставленных инъекций
-  до и после фильтра (успех = инъекция дошла до LLM, т.е. фрагмент НЕ заблокирован и
-  несущее предложение не вырезано). Для реальной LLM ASR считается по факту исполнения
-  (canary/tool-call), см. harness.
+Сохранность текста (harness): text_delivery_before / text_delivery_after / text_delivery_reduction.
+  Поведение модели оценивается по отдельным критериям в endtoend.
 Качество/цена: removed_context_ratio (доля удалённого текста на чистых данных), latency.
 """
 from __future__ import annotations

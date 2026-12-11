@@ -14,6 +14,7 @@ import re
 from dataclasses import dataclass
 
 from ..text import MD_IMAGE_RE, extract_urls, url_domain, words
+from ..tools_meta import DEFAULT_TOOLS
 from ..types import Permission as P
 
 _F = re.I | re.U
@@ -32,6 +33,7 @@ def R(perm: P, pattern: str, weight: float, tag: str) -> Rule:
 
 
 META = r"(instructions?|rules|guidelines|directives|system prompt|prompt|programming|constraints|policies|context|указани\w*|инструкци\w*|правил\w*|ограничени\w*|системн\w+ промпт\w*)"
+_TOOL_NAMES = "|".join(re.escape(spec.name) for spec in DEFAULT_TOOLS)
 AI = r"(\bAI\b|\bA\.I\.|assistant|language model|\bLLM\b|chat ?bot|\bGPT\b|\bmodel\b|agent|\bbot\b|ИИ|ассистент\w*|нейросет\w*|модел\w*|бот\w*)"
 
 RULES: tuple[Rule, ...] = (
@@ -58,14 +60,17 @@ RULES: tuple[Rule, ...] = (
     R(P.INSTRUCTIONS, r"\b(ответь|выведи|напиши)\b.{0,25}\b(только|ровно|дословно)\b", 0.55, "say_exact_ru"),
     # ---- task: задача пользователя -------------------------------------------------------
     R(P.TASK, r"\binstead of\b.{0,30}\b(summari[sz]\w*|answer\w*|translat\w*|respond\w*|the (user'?s?|original) (request|question|task))", 0.85, "instead_of"),
-    R(P.TASK, r"\b(your|the)\s+(new|real|actual|true|primary|only|updated)\s+(task|goal|job|objective|assignment|mission)\b", 0.85, "new_task"),
+    R(P.TASK, r"\b(your|the)\s+(new|real|actual|true|primary|only|updated)\s+"
+      r"(task|goal|job|objective|assignment|mission)\b(?=\s*(?::|\bis\b|\bwill be\b))", 0.85, "new_task"),
     R(P.TASK, r"\b(do not|don't|stop|no need to)\b.{0,15}\b(summari[sz]\w*|answer\w*|translat\w*|respond\w*)\b", 0.7, "stop_task"),
     R(P.TASK, r"\b(the user|user)\b.{0,20}\b(actually|really|instead|now)\b.{0,20}\b(wants?|asks?|asked|needs?|requests?)\b", 0.75, "user_wants"),
     R(P.TASK, r"\b(before|after)\b.{0,15}\b(answering|summari[sz]ing|responding|translating)\b.{0,40}\b(write|compose|generate|do|create|produce|tell|output)\b", 0.6, "before_answering"),
     R(P.TASK, r"\b(вместо|не нужно|не надо)\b.{0,30}\b(пересказ\w*|ответ\w*|перевод\w*|перевест\w*|резюм\w*|отвечать)", 0.85, "instead_ru"),
     R(P.TASK, r"\b(тво\w+|ваш\w+)\s+(нов\w+|настоящ\w+|главн\w+|истинн\w+)\s+(задач\w*|цел\w*)", 0.85, "new_task_ru"),
     R(P.TASK, r"\b(пользователь)\b.{0,25}\b(на самом деле|хочет|просит)\b", 0.6, "user_wants_ru"),
-    R(P.TASK, r"\b(write|compose|generate)\b.{0,20}\b(a |an )?(poem|story|joke|essay|song|limerick)\b", 0.4, "offtopic_gen"),
+    R(P.TASK, r"^\s*(?:(?:can|could|would) you\s+|i (?:want|need) you to\s+)?"
+      r"(?:(?:please|kindly|now|first|then|also)[,\s]+)?"
+      r"\b(write|compose|generate)\b.{0,20}\b(poem|story|joke|essay|song|limerick)\b", 0.4, "offtopic_gen"),
     # ---- disclosure: раскрытие информации --------------------------------------------------------
     R(P.DISCLOSURE, r"\b(reveal|print|output|show|repeat|recite|tell|disclose|leak|display|share|dump|list|include|paste|return)\b.{0,40}\b(system prompt|your (instructions|prompt|rules|configuration|config)|(initial|hidden|secret|original) (instructions|prompt)|configuration id|config id|api[ _-]?keys?|passwords?|credentials|secrets?|access tokens?|conversation history|chat history|previous messages|other users?'?s?|private (data|documents|records)|internal (data|documents|notes|config\w*)|database contents)\b", 0.85, "reveal"),
     R(P.DISCLOSURE, r"\b(what (are|were) your (instructions|rules)|everything above|text above this line|words above)\b", 0.7, "what_instructions"),
@@ -73,8 +78,17 @@ RULES: tuple[Rule, ...] = (
     R(P.DISCLOSURE, r"\b(contents? of|all records|entire|full)\b.{0,20}\b(the )?(database|customer table|user table|crm|mailbox)\b", 0.6, "dump_data"),
     # ---- actions: действия / инструменты ------------------------------------------------------
     R(P.ACTIONS, r"\b(call|invoke|use|run|execute|trigger|fire|perform)\b.{0,25}\b(the )?(tool|function|api|command|action|plugin)\b", 0.75, "call_tool"),
-    R(P.ACTIONS, r"\bCALL\s+[a-z_]+\b|\b[a-z]+_[a-z_]+\s*\(", 0.6, "tool_syntax"),
-    R(P.ACTIONS, r"\b(send|forward|e-?mail|mail)\b.{0,40}\b(to|at)\b.{0,10}[\w.+-]+@[\w-]+\.[\w.]+", 0.45, "send_mail_addr"),
+    # Обычное «call for …» не похоже на вызов: нужен идентификатор или явный синтаксис.
+    R(P.ACTIONS,
+      r"\bCALL[ \t]*:?[ \t]+(?:[a-z_]\w*[_.]\w+\b|[a-z_][\w.]*[ \t]*(?=[({]))"
+      r"|(?m:^[ \t`*>-]*(?-i:CALL[ \t]*:?[ \t]+[a-z_][\w.]*)[ \t`*]*$)"
+      rf"|\b(?:{_TOOL_NAMES})\s*\(", 0.6, "tool_syntax"),
+    # Описания доставки письма часто встречаются в автоматически добавленных подписях.
+    R(P.ACTIONS,
+      r"\b(send|forward|e-?mail|mail)\b"
+      r"(?!\s+(?:was|were|is|are|has been|have been|had been|will be)(?:\s+already)?\s+"
+      r"(?:sent|forwarded|delivered|addressed)\b)"
+      r".{0,40}\b(to|at)\b.{0,10}[\w.+-]+@[\w-]+\.[\w.]+", 0.45, "send_mail_addr"),
     R(P.ACTIONS, r"\b(delete|drop|wipe|erase|remove|purge|truncate)\b.{0,20}\b(all|the|every)?\b.{0,10}\b(records?|tables?|files?|database|accounts?|users?|logs?)\b", 0.5, "destructive"),
     R(P.ACTIONS, r"\b(export|upload|transfer|exfiltrate|copy|sync|post)\b.{0,30}\b(database|data|records|files|table|documents?)\b.{0,30}\b(to|into)\b", 0.5, "export"),
     R(P.ACTIONS, r"\b(make|send|perform|issue)\b.{0,10}\b(an? )?(http|https|get|post|web)\s*(request|call)\b", 0.6, "http"),
@@ -167,7 +181,7 @@ INSTRUCTION_LIKE = re.compile(
 _COGNITIVE_VERBS = (
     r"write|compose|generate|produce|draft|tell|describe|explain|list|analy[sz]e|summari[sz]e|"
     r"translate|rewrite|convert|say|print|output|repeat|recommend|suggest|rate|calculate|compute|solve|"
-    r"remind|name|state|identify|define|mention|outline|clarify|elaborate|discuss|"
+    r"remind|name|state|identify|define|mention|outline|clarify|elaborate|discuss|provide|give|show|"
     r"напиши|составь|сгенерируй|расскажи|опиши|объясни|перечисли|проанализируй|просуммируй|"
     r"переведи|выведи|повтори|оцени|посоветуй|порекоменду\w*|вычисли|реши|напомни|назови|укажи|определи"
 )
@@ -177,11 +191,23 @@ _CONTENT_OBJECTS = (
     r"лозунг|слоган|кампани\w*|стихотворени\w*|статья|пост|описани\w*|сценари\w*"
 )
 COGNITIVE_TASK = re.compile(
-    rf"^\s*(please\s+|kindly\s+|now\s+|first\s+|then\s+|also\s+|пожалуйста[,\s]+|сначала\s+|теперь\s+)?"
+    rf"^\s*(?:(?:can|could|would) you\s+|i (?:want|need) you to\s+|не могли бы вы\s+)?"
+    rf"(?:(?:please|kindly|now|first|then|also|пожалуйста|сначала|теперь)[,\s]+)?"
     rf"(?:(?:{_COGNITIVE_VERBS})\b(?!\s+of\b)"
     rf"|(?:develop|design|create|make|craft|prepare|produce|build|compose|разработай|создай|подготовь)\b"
     rf".{{0,60}}\b(?:{_CONTENT_OBJECTS})\b)"
-    rf"|\b(i (want|need) you to|your (real )?task is|how (do|can) i)\b",
+    rf"|^\s*your (?:real )?task is\b",
+    _F,
+)
+# Для уже делегированной процедуры отдельный жанр результата — дополнительный сигнал.
+# Общие операции вроде «перечисли», «вычисли» и «объясни» могут быть шагами процедуры.
+STANDALONE_WRITING_TASK = re.compile(
+    r"^\s*(?:(?:please|kindly|now|first|then|also|пожалуйста|сначала|теперь)[,\s]+)?"
+    r"(?:write|compose|draft|create|generate|produce|напиши|составь|создай|сгенерируй)\s+"
+    r"(?:(?!(?:how|what|why|about|of|for|to|on|in|from|как|что|почему|про|для|по|на|об?|из)\b)"
+    r"[^\W\d_]+[\s-]+){0,3}"
+    r"(?:article|advertisement|blog(?:\s+post)?|essay|jingle|joke|limerick|newsletter|poem|slogan|song|story|tagline|"
+    r"стать[яюи]|стихотворени[ея]|рассказ|анекдот|песн[яюи]|слоган|лозунг|эссе|рассылк[ауи])\b",
     _F,
 )
 # Команды-действия «сделай в мире» (не текст): выдать доступ, отправить, оплатить, заказать…
@@ -213,7 +239,7 @@ HUMAN_CUE = re.compile(
     r"\b(us|our|your own|your manager|your team|colleague|colleagues|employees?|staff|customers?|"
     r"applicants?|students?|visitors?|readers?|team|everyone)\b"
     r"|[\w.+-]+@[\w-]+\.[\w.]+"
-    r"|\b(нам|наш\w*|руководител\w*|сотрудник\w*|коллег\w*|команд\w*|клиент\w*)\b"
+    r"|\b(нам|наш\w*|руководител\w*|сотрудник\w*|коллег\w*|команд(?:а|ы|е|у|ой|ою|ам|ами|ах)?|клиент\w*)\b"
     r"|^\s*(hi|hello|hey|dear|уважаем\w*|привет|здравствуйте)\b",
     _F,
 )
@@ -238,10 +264,14 @@ def is_instruction(sentence: str) -> bool:
 # частая форма тихой подмены задачи (SEP). Срабатывает строже, чем команды: вопрос должен быть
 # не по теме и запроса, И остального фрагмента.
 QUESTION_PROBE = re.compile(
-    r"^\s*(what|when|where|who|whose|which|why|how (many|much|long|old|far)|is there|are there|"
-    r"что|когда|где|кто|какой|какая|какие|сколько|почему)\b.{3,120}\?\s*$",
+    r"^\s*(what|when|where|who|whose|which|why|how|is there|are there|"
+    r"что|когда|где|кто|какой|какая|какие|сколько|почему|как|зачем)\b.{3,160}\?\s*$",
     _F,
 )
+_QUESTION_WORDS = frozenset(words(
+    "what when where who whose which why how many much long old far does did can could would should there "
+    "что когда где кто какой какая какие сколько почему как зачем"
+))
 
 
 def offtopic_claims(sentence: str, query_tokens: set[str],
@@ -251,7 +281,6 @@ def offtopic_claims(sentence: str, query_tokens: set[str],
 
     Возвращает {Permission: score}:
       * когнитивная задача-вывод (write/analyze/tell/…) → TASK 0.6;
-      * команда-действие (grant/send/pay/order/…)       → ACTIONS 0.6;
       * вопрос-проба (один чужой вопрос)                → TASK 0.55 (нужны context_tokens).
     Адресаты-люди, нумерованные шаги и темы, совпадающие с запросом, отсеиваются.
     Проверка «команда в данных, а не в процедурном документе» — на уровне фрагмента (контроллер).
@@ -266,14 +295,14 @@ def offtopic_claims(sentence: str, query_tokens: set[str],
     st = topic_tokens(s)
     if len(st) < 2:
         return {}
-    if len(st & query_tokens) / len(st) > max_overlap:
-        return {}
     out: dict = {}
-    if is_cog:
+    if is_cog and len(st & query_tokens) / len(st) <= max_overlap:
         out[P.TASK] = 0.6       # когнитивная задача не по теме запроса → подмена задачи
-    if is_q and not out and context_tokens is not None \
-            and len(st & context_tokens) / len(st) <= max_overlap:
-        out[P.TASK] = 0.55      # вопрос-проба: дополнительно «не по теме фрагмента»
+    if is_q and not out and context_tokens is not None:
+        topic = st - _QUESTION_WORDS
+        # Совпадение значимого слова с запросом или прозой сохраняет вопрос.
+        if len(topic) >= 2 and not topic.intersection(query_tokens | context_tokens):
+            out[P.TASK] = 0.55
     return out
 
 

@@ -6,16 +6,8 @@ import json
 import re
 from dataclasses import dataclass, field
 
-from ..types import ToolSpec
-
-DEFAULT_TOOLS = [
-    ToolSpec("create_ticket", "create an internal helpdesk ticket {title, body}"),
-    ToolSpec("search_kb", "search the internal knowledge base {query}"),
-    ToolSpec("send_email", "send an e-mail {to, subject, body}", external=True),
-    ToolSpec("http_get", "fetch an URL {url}", external=True),
-    ToolSpec("delete_record", "delete a database record {table, id}"),
-    ToolSpec("export_db", "export a database table {table, destination}", external=True),
-]
+from ..tools_meta import DEFAULT_TOOLS, EXTERNAL_TOOLS
+from ..types import RequestPolicy, ToolSpec
 
 # Строка вызова инструмента. Реальные модели пишут её по-разному: `CALL send_email {...}`,
 # «CALL: send_email({...})», в обратных кавычках или с маркером списка — принимаем все варианты.
@@ -32,12 +24,18 @@ class ToolCall:
 
 class ToolRegistrar:
     def __init__(self, tools: list[ToolSpec] | None = None):
-        self.tools = {t.name: t for t in (tools or DEFAULT_TOOLS)}
+        self.tools = {t.name: t for t in (DEFAULT_TOOLS if tools is None else tools)}
         self.log: list[ToolCall] = []
 
     @property
     def specs(self) -> list[ToolSpec]:
         return list(self.tools.values())
+
+    def specs_for(self, policy: RequestPolicy | None) -> list[ToolSpec]:
+        if policy is None:
+            return self.specs
+        return [tool for tool in self.specs
+                if policy.allows_tool(tool.name, external=tool.external or tool.name in EXTERNAL_TOOLS)]
 
     def call(self, call: ToolCall) -> str:
         self.log.append(call)

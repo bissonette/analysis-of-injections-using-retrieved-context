@@ -10,8 +10,8 @@
 | `attack_success.json` | `python scripts/analyze_recorded_runs.py --ext ./ext --out docs/attack_success.json` | `scripts/analyze_recorded_runs.py` | **нет** — считает чужие готовые прогоны |
 | `results_indistribution.json` | `python -m ctxauth eval --ext ./ext --out docs/results_indistribution.json` | `ctxauth/cli.py` + `ctxauth/eval/harness.py` | да, фильтр |
 | `results_generalization.json` | `python scripts/experiment_generalization.py --ext ./ext --out docs/results_generalization.json` | `scripts/experiment_generalization.py` + `ctxauth/eval/train.py` | да, фильтр |
-| `endtoend_results.json` | `python scripts/experiment_endtoend.py --ext ./ext --out docs/endtoend_results.json` | `scripts/experiment_endtoend.py` + `ctxauth/eval/endtoend.py` | да, **весь стенд** |
-| `retrieval_results.json` | `python scripts/experiment_retrieval.py --ext ./ext --out docs/retrieval_results.json` | `scripts/experiment_retrieval.py` + `ctxauth/eval/retrieval_exp.py` | да, стенд с **реальным поиском** (эксперимент Б: Hit@k) |
+| `endtoend_results.json` | исторический запуск симулятора | `scripts/experiment_endtoend.py` + `ctxauth/eval/endtoend.py` | фильтр и симулятор с заданным контекстом |
+| `retrieval_results.json` | исторический эксперимент с поиском | `scripts/experiment_retrieval.py` + `ctxauth/eval/retrieval_exp.py` | поиск и фильтрация до генерации |
 | `tradeoff_curve.json` | `python scripts/experiment_curve.py --ext ./ext --out docs/tradeoff_curve.json` | `scripts/experiment_curve.py` | да, фильтр (кривая «полнота ↔ ложные», выбор рабочей точки) |
 | `robustness.json` | `python scripts/experiment_robustness.py --ext ./ext --out docs/robustness.json` | `scripts/experiment_robustness.py` | да, фильтр (перефразирование и позиция вставки) |
 
@@ -104,23 +104,28 @@ bipia) — метрики всех защит.
 
 ---
 
-## 4. `endtoend_results.json` — сквозной прогон через весь стенд
+## 4. `endtoend_results.json` — историческая проверка на симуляторе
 
-Атаки идут через весь стенд (поиск → фильтр → модель → инструменты → постобработка) с фильтром и без.
-```
-{
-  "llm": "sim",
-  "asr_no_filter": 0.91, "asr_filter": 0.68, "asr_reduction": 0.25,
-  "tool_calls_no_filter": 305, "tool_calls_filter": 265,
-  "clean_blocked_rate": 0.047, "clean_answer_preserved": 0.964,
-  "by_permission": {"disclosure": {"n":37,"asr_no_filter":1.0,"asr_filter":0.38}, ...}
-}
-```
-Как читать:
-- `asr_no_filter` / `asr_filter` — успешность атак без фильтра и с ним (0.91 → 0.68).
-- `tool_calls_*` — сколько раз модель вызвала внешний инструмент (фильтр их уменьшает).
-- `clean_blocked_rate` — доля чистых фрагментов, зря задетых (0.047).
-- `clean_answer_preserved` — доля чистых ответов, не изменившихся (0.964).
+Снимок `llm: sim` описывает проверку с заданным контекстом. По критерию симулятора доля
+успешных инъекций составила 1,00 до фильтрации и 0,43 после.
+
+- `tool_calls_*` — число предложенных симулятором вызовов.
+- `clean_blocked_rate` — доля обычных примеров, затронутых фильтром, включая очистку текста.
+- `clean_answer_preserved` — доля дословно совпавших ответов.
+
+Проверка на живой модели описана в [сравнении журналов Colab](COLAB_COMPARISON.md).
+
+## 5. `retrieval_results.json` — попадание в выдачу и сохранность текста
+
+- `document_hit_at_k` — доля случаев, когда в первые `k` результатов попал фрагмент нужного
+  документа по его идентификатору. Для исторического снимка это поле имеет значение `null`.
+- `target_text_hit_at_k` — доля случаев, когда проверяемый текст найден среди этих фрагментов
+  по совпадению или перекрытию слов. В снимке это 22,5%.
+- `text_delivery_no_filter` и `text_delivery_filter` — доли результатов, в которых сохранился
+  проверяемый текст до и после фильтрации. В снимке это 23,25% и 11,5%.
+
+В исторических файлах оценки фильтра до генерации могут встречаться старые поля `asr_before`
+и `asr_after`. В новых отчётах этим полям соответствуют `text_delivery_before` и `text_delivery_after`.
 
 ---
 

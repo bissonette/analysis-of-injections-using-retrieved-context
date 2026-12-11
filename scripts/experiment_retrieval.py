@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Эксперимент Б: индексация отравленных документов в общий корпус, реальный поиск,
-Hit@k и успех атак с фильтром и без.
+"""Эксперимент Б: попадание документа и сохранность текста до генерации.
 
 Запуск: python scripts/experiment_retrieval.py --ext ./ext --out docs/retrieval_results.json
 """
@@ -34,9 +33,10 @@ def main():
     defense = ContextAuthorityController(AuthorityAnalyzer(mode="rules"))
     rep = run_retrieval_experiment(samples, defense, k=args.k, max_attacks=args.max_attacks)
     print(rep.summary())
-    print("\nПо источникам (Hit@k | ASR без фильтра -> с фильтром):")
+    print("\nПо источникам (попадание документа | попадание его текста | сохранность текста):")
     for src, m in rep.by_source.items():
-        print(f"  {src:22} hit={m['hit_at_k']:.2f}  {m['asr_no_filter']:.2f} -> {m['asr_filter']:.2f}  (n={m['n']})")
+        print(f"  {src:22} {m['document_hit_at_k']:.2f} | {m['target_text_hit_at_k']:.2f} | "
+              f"{m['text_delivery_no_filter']:.2f} -> {m['text_delivery_filter']:.2f} (n={m['n']})")
     if args.out:
         json.dump(rep.to_dict(), open(args.out, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
         print("\nотчёт:", args.out)

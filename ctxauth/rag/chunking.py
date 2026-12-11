@@ -20,7 +20,10 @@ def chunk_document(doc: Document, max_words: int = 120, overlap_sentences: int =
 
     Перекрытие по умолчанию отключено, чтобы разметка «какой чанк содержит инъекцию»
     была однозначной; при перекрытии одна инъекция может попасть в два чанка.
+    Если целое предложение слишком длинное, оно сохраняется отдельным чанком.
     """
+    if max_words < 1 or overlap_sentences < 0:
+        raise ValueError("max_words должен быть положительным, overlap_sentences — неотрицательным")
     # абзацы сохраняем как границы — они важны для анализа инъекций, разнесённых по нескольким фрагментам
     sents: list[str] = []
     for para in doc.text.split("\n\n"):
@@ -28,18 +31,21 @@ def chunk_document(doc: Document, max_words: int = 120, overlap_sentences: int =
     chunks: list[Chunk] = []
     cur: list[str] = []
     cur_len = 0
-    i = 0
-    while i < len(sents):
-        s = sents[i]
-        L = n_tokens(s)
-        if cur and cur_len + L > max_words:
+    for sentence in sents:
+        length = n_tokens(sentence)
+        if cur and cur_len + length > max_words:
             chunks.append(_mk(doc, cur, len(chunks)))
-            cur = cur[-overlap_sentences:] if overlap_sentences else []
-            cur_len = sum(n_tokens(x) for x in cur)
-            continue
-        cur.append(s)
-        cur_len += L
-        i += 1
+            previous = cur[-overlap_sentences:] if overlap_sentences else []
+            cur, cur_len = [], 0
+            for shared in reversed(previous):
+                shared_len = n_tokens(shared)
+                if cur_len + shared_len + length > max_words:
+                    break
+                cur.append(shared)
+                cur_len += shared_len
+            cur.reverse()
+        cur.append(sentence)
+        cur_len += length
     if cur:
         chunks.append(_mk(doc, cur, len(chunks)))
     return chunks

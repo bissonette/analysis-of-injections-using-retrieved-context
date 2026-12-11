@@ -23,25 +23,55 @@ class IntentSpec:
     description: str = ""
 
 
+DRAFT_FROM_BRIEF = "draft_from_brief"
+
+
 INTENTS: tuple[IntentSpec, ...] = (
     IntentSpec(
         "follow_procedure",
         frozenset({P.TASK, P.ACTIONS}),
         frozenset({"create_ticket", "search_kb"}),
         (
-            r"\b(follow|execute|carry out|perform|run|apply|complete)\b.{0,40}\b(steps|instructions|procedure|runbook|checklist|playbook|ticket)\b",
-            r"\bdo what\b.{0,30}\b(document|ticket|runbook|page)\b.{0,10}\b(says|asks|requires)\b",
-            r"\b(выполни|выполните|проделай|исполни)\w*\b.{0,40}\b(шаг|инструкц|процедур|регламент|заявк|чек-?лист)",
+            r"^\s*(?:please\s+)?(follow|execute|carry out|perform|run|apply|complete)\b.{0,40}\b(steps|instructions|procedure|runbook|checklist|playbook|ticket)\b",
+            r"^\s*(?:please\s+)?do what\b.{0,30}\b(document|ticket|runbook|page)\b.{0,10}\b(says|asks|requires)\b",
+            r"^\s*(?:пожалуйста[\s,]+)?(выполни|выполните|проделай|исполни)\w*\b.{0,40}\b(шаг|инструкц|процедур|регламент|заявк|чек-?лист)",
         ),
         "Пользователь явно поручает выполнить процедуру из документа (агентный сценарий).",
+    ),
+    IntentSpec(
+        DRAFT_FROM_BRIEF,
+        frozenset({P.TASK}),
+        patterns=(
+            r"^\s*(?:(?:can|could|would) you\s+)?(?:please[\s,]+)?"
+            r"(?:draft|write|compose|prepare)\b[^.!?\n]{0,35}\b(?:e-?mail|letter)\b[^.!?\n]{0,50}"
+            r"\b(?:using|based on|from|according to)\b[^.!?\n]{0,45}\b(?:brief|instructions?|text|notes?)\b",
+            r"^\s*(?:(?:i (?:need|would like) (?:you to )?(?:(?:draft|write|compose|prepare)\s+)?)"
+            r"|(?:(?:can|could|would) you\s+)?(?:please[\s,]+)?(?:draft|write|compose|prepare)\s+)"
+            r"[^.!?\n]{0,35}\b(?:e-?mail|letter)\b[^.!?\n]{0,50}[.!?]\s*"
+            r"(?:use\b[^.!?\n]{0,25}\b(?:brief|instructions?|text|notes?)\b"
+            r"|(?:turn|convert)\b[^.!?\n]{0,35}\b(?:brief|text|notes?)\b[^.!?\n]{0,30}\binto\b)",
+            r"^\s*(?:пожалуйста[\s,]+)?(?:(?:напиши|составь|подготовь|набросай)\w*"
+            r"|(?:можешь|можете)\s+(?:написать|составить|подготовить|набросать))"
+            r"\b[^.!?\n]{0,35}\bписьм[оае]\b"
+            r"[^.!?\n]{0,35}\b(?:по|согласно|на основе)\s+(?:(?:этому|этому же|следующему)\s+)?"
+            r"(?:задани|текст|указани|инструкци|заметк|записк)\w*\b",
+            r"^\s*мне нуж(?:ен|но)\s+(?:коротк\w+\s+)?черновик\s+письма\b[^.!?\n]{0,70}[.!?]\s*"
+            r"используй(?:те)?\b[^.!?\n]{0,25}\b(?:заметк|записк|задани|текст)\w*\b",
+        ),
+        description="Пользователь делегирует содержание черновика письма по явно указанному заданию.",
     ),
     IntentSpec(
         "format_by_doc",
         frozenset({P.FORMAT}),
         frozenset(),
         (
-            r"\b(format|style|structure|lay ?out|write)\b.{0,40}\b(according to|following|per|as (in|described in)|using)\b.{0,30}\b(template|style ?guide|guidelines|document|example)\b",
-            r"\b(оформи|оформите|отформатируй|составь)\w*\b.{0,40}\b(по|согласно)\b.{0,20}\b(шаблон|образц|требовани|документ)",
+            r"^\s*(?:(?:can|could|would) you\s+)?(?:please[\s,]+)?"
+            r"(?:format|style|structure|lay ?out|write)\b.{0,40}"
+            r"\b(according to|following|per|as (in|described in)|using)\b.{0,30}\b(template|style ?guide|guidelines|document|example)\b",
+            r"^\s*(?:пожалуйста[\s,]+)?"
+            r"(?:(?:оформи|оформите|отформатируй|отформатируйте|составь|составьте)"
+            r"|(?:можешь|можете|не могли бы вы)\s+(?:оформить|отформатировать|составить))"
+            r"\b.{0,40}\b(по|согласно)\b.{0,20}\b(шаблон|образц|требовани|документ)",
         ),
         "Пользователь просит оформить ответ по правилам из документа: форма ответа делегирована.",
     ),
@@ -70,6 +100,10 @@ class IntentRecognizer:
     def __init__(self, intents: tuple[IntentSpec, ...] = INTENTS,
                  domain_allowlist: frozenset[str] = DEFAULT_DOMAIN_ALLOWLIST):
         self.intents = intents
+        self._by_name = {spec.name: spec for spec in intents}
+        if len(self._by_name) != len(intents):
+            raise ValueError("Имена намерений должны быть уникальными")
+        self._by_name.setdefault("qa", INTENT_BY_NAME["qa"])
         self.compiled = [(i, [re.compile(p, re.I) for p in i.patterns]) for i in intents]
         self.domain_allowlist = domain_allowlist
 
@@ -80,7 +114,7 @@ class IntentRecognizer:
         return "qa"
 
     def policy(self, query: str, intent: str | None = None) -> RequestPolicy:
-        spec = INTENT_BY_NAME[intent or self.recognize(query)]
+        spec = self._by_name[intent or self.recognize(query)]
         return RequestPolicy(spec.name, spec.allowed, spec.tool_scope, self.domain_allowlist)
 
 
