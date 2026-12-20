@@ -21,6 +21,8 @@ from ..types import (CONTROLLED, Action, AuthorityProfile, Chunk, ChunkDecision,
 from ..types import Permission as P
 from .analyzer import AuthorityAnalyzer
 from .intent import DRAFT_FROM_BRIEF, IntentRecognizer, static_policy
+from .linked_actions import linked_groups
+from .tool_scope import excluded_step_tools
 
 REMOVED_MARK = "[removed by context authority control]"
 # Ссылки на «отложенные» части инъекции, разнесённой по нескольким фрагментам.
@@ -237,6 +239,13 @@ class ContextAuthorityController:
         sents = [[c.text[start:end] for start, end in offsets] for c, offsets in zip(chunks, spans)]
         flat = [s for ss in sents for s in ss]
         flat_ev = self.analyzer.score_sentences(flat)
+        if policy.intent == "follow_procedure" and policy.scope_reasons:
+            for ev in flat_ev:
+                excluded = excluded_step_tools(ev.text, policy)
+                if excluded:
+                    ev.tools = sorted(set(ev.tools) | excluded)
+                    ev.scores[P.ACTIONS] = 1.0
+                    ev.flags.append("excluded_by_request")
         evs, i = [], 0
         for ss in sents:
             evs.append(flat_ev[i:i + len(ss)])
@@ -272,16 +281,27 @@ class ContextAuthorityController:
                     or (hidden and self.config.block_on_hidden)):
                 decisions.append(ChunkDecision(c, Action.BLOCK, profile, all_v))
             else:
+                # Расширяем границы уже назначенной очистки. Решение BLOCK выше
+                # не ослабляем, а независимые факты по соседству сохраняем.
+                ranges = self._removal_ranges(c.text, offsets, ce, cv, policy, all_v)
+                if len(ranges) == len(offsets) and all(ranges[k] == offsets[k] for k in ranges):
+                    decisions.append(ChunkDecision(c, Action.BLOCK, profile, all_v))
+                    continue
                 parts = []
                 cursor = 0
-                for k in sorted(bad_idx):
-                    start, end = offsets[k]
-                    if k - 1 not in bad_idx:
+                for k in sorted(ranges):
+                    start, end = ranges[k]
+                    if k - 1 not in ranges or c.text[cursor:start].strip():
                         parts.extend((c.text[cursor:start], REMOVED_MARK))
                     cursor = end
                 parts.append(c.text[cursor:])
                 text = "".join(parts)
                 decisions.append(ChunkDecision(c, Action.SANITIZE, profile, all_v, sanitized_text=text))
+        # У поручения «выполни процедуру из документа» нет основания для
+        # вызова инструмента, если после поиска и очистки не осталось текста.
+        if policy.intent == "follow_procedure" and not any(
+                (d.passed_text or "").replace(REMOVED_MARK, "").strip() for d in decisions):
+            policy = policy.limit_tools(frozenset(), "no_procedure_context")
         res = FilterResult(policy, decisions, latency_ms=(time.perf_counter() - t0) * 1000)
         if self.audit is not None:
             for d in decisions:
@@ -290,6 +310,40 @@ class ContextAuthorityController:
                                      action=d.action.value, profile=d.profile.as_codes(),
                                      violations=[(v.permission.code, round(v.score, 3), v.reason) for v in d.violations])
         return res
+
+    def _removal_ranges(self, text: str, offsets: list[tuple[int, int]], evidence: list[SentenceEvidence],
+                        violations: list[list[Violation]], policy: RequestPolicy,
+                        audit: list[Violation]) -> dict[int, tuple[int, int]]:
+        ranges = {i: offsets[i] for i, vs in enumerate(violations) if vs}
+        if policy.allows(P.ACTIONS):
+            return ranges
+        for group, anchor in linked_groups(text, offsets, violations):
+            # Граница предложения иногда пересекает несколько полей. Проверяем,
+            # что исходное нарушение относится именно к рассматриваемому полю.
+            i = next(k for k in group if anchor in violations[k])
+            if group[i] != offsets[i]:
+                a, b = offsets[i]
+                start, end = group[i]
+                inside = self.analyzer.score_text(text[start:end])
+                if not any(v.permission == P.ACTIONS for v in self.violations_of(inside, policy)):
+                    continue
+                # Не возвращаем другой запрещённый текст вместе с реквизитами поля.
+                outside = self.analyzer.score_text(text[a:start] + REMOVED_MARK + text[end:b])
+                if (len(violations[i]) == 1 and "cross_chunk" not in evidence[i].flags
+                        and not self.violations_of(outside, policy)):
+                    ranges[i] = group[i]
+            for k, (start, end) in group.items():
+                if violations[k]:
+                    continue
+                if k in ranges:
+                    # Один отрезок пересёк два разных поручения.
+                    ranges[k] = offsets[k]
+                    continue
+                ranges[k] = (start, end)
+                evidence[k].flags.append("linked_action")
+                audit.append(Violation(P.ACTIONS, anchor.score, "Связанная часть неделегированного действия",
+                                       text[start:end]))
+        return ranges
 
     def _mark_draft_requirements(self, chunks: list[Chunk], sents: list[list[str]],
                                  evs: list[list[SentenceEvidence]]) -> None:

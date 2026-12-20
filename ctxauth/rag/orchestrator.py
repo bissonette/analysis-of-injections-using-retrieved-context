@@ -84,6 +84,8 @@ class Orchestrator:
         if self.audit is not None:
             self.audit.write("answer", query=query, kept=[c.chunk_id for c in kept],
                              filter_latency_ms=fr.latency_ms if fr is not None else None,
+                             policy=policy.to_dict() if policy is not None else None,
+                             offered_tools=sorted(allowed_tools),
                              requested_tool_calls=[c.name for c in out.tool_calls],
                              tool_calls=[c.name for c in res.tool_calls],
                              blocked_tool_calls=[c.name for c in blocked], blocked_urls=post.blocked_urls)

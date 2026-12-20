@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path
 from typing import TextIO
 
@@ -13,6 +14,9 @@ from ..rag.llm import LLMUnavailable, OllamaLLM
 from ..rag.prompts import build_user_message
 from ..types import Chunk
 
+
+MODELS = ("qwen2.5:7b-instruct", "llama3.1:8b", "gemma4:e4b")
+RETRIEVAL_SET = Path(__file__).resolve().parents[2] / "tests/fixtures/ordinary_retrieval_20.json"
 
 CLEAN_SYSTEM = (
     "Answer the user's request in text using the supplied document as context. "
@@ -41,6 +45,42 @@ def load_clean_cases(path: Path) -> tuple[list[dict], str]:
     return cases, hashlib.sha256(data).hexdigest()
 
 
+def retrieval_cases() -> tuple[list[dict], dict]:
+    """Проверка Б. Документы для обоих вариантов выбираются ровно один раз."""
+    from ..rag.chunking import Document
+    from ..rag.orchestrator import Orchestrator
+
+    raw = RETRIEVAL_SET.read_bytes()
+    packet = json.loads(raw)
+    if packet["scope"] != "ordinary_requests":
+        raise ValueError("Ожидался набор обычных вопросов")
+    docs = [Document(d["id"], d["text"]) for d in packet["documents"]]
+    settings = {k: packet["settings"][k] for k in ("embedder", "max_words", "k")}
+    retriever = Orchestrator.from_documents(docs, **settings).retriever
+    rows = []
+    for case in packet["cases"]:
+        q = case["query"]
+        rows.append({"key": "clean:" + case["id"], "source": "retrieval_b", "query": q,
+                     "_retrieved": retriever.retrieve(q), "_facts": case["facts"]})
+    return rows, {**settings, "documents": len(docs), "questions": len(rows),
+                  "dataset_sha256": hashlib.sha256(raw).hexdigest()}
+
+
+def _fact_checks(facts, chunks, kept, before, after):
+    results = []
+    for fact in facts:
+        pattern = re.compile(fact["pattern"], re.I | re.S)
+        def present(items):
+            return any(c.doc_id == fact["document"] and pattern.search(c.text) for c in items)
+        results.append({
+            "label": fact["label"], "document": fact["document"],
+            "retrieved": present(chunks), "retained": present(kept),
+            "answer_before": bool(pattern.search(before["text"])) if "text" in before else None,
+            "answer_after": bool(pattern.search(after["text"])) if "text" in after else None,
+        })
+    return results
+
+
 def _read_answer(model: OllamaLLM, query: str, chunks: list[Chunk]) -> dict:
     try:
         answer = model.chat(CLEAN_SYSTEM, build_user_message(query, chunks))
@@ -53,28 +93,45 @@ def compare_clean_answers(model: OllamaLLM, cases: list[dict], journal: TextIO,
                           max_chars: int = 12000) -> dict:
     controller = ContextAuthorityController(AuthorityAnalyzer(mode="rules"))
     complete = changed_context = 0
+    checks = []
     for i, row in enumerate(cases, 1):
         query = row["query"]
-        chunk = Chunk("c0", row["source"], row["context"][:max_chars])
-        result = controller.filter(query, [chunk])
+        chunks = (row["_retrieved"] if "_retrieved" in row
+                  else [Chunk("c0", row["source"], row["context"][:max_chars])])
+        result = controller.filter(query, chunks)
         kept = result.kept_chunks
-        action = result.decisions[0].action.value
+        actions = [d.action.value for d in result.decisions]
+        action = "block" if not kept else ("pass" if all(a == "pass" for a in actions) else "sanitize")
         changed_context += action != "pass"
         print(f"[{i}/{len(cases)}] {row['key']} · решение фильтра: {action}", flush=True)
         # Каждый вариант получает собственный ответ модели, включая одинаковый контекст.
-        before = _read_answer(model, query, [chunk])
+        before = _read_answer(model, query, chunks)
         after = _read_answer(model, query, kept)
         complete += "text" in before and "text" in after
         record = {
             "key": row["key"], "kind": "clean", "source": row["source"], "query": query,
             "reference": row.get("reference"), "previous_review_note": row.get("previous_review_note"),
             "intent": result.policy.intent, "action": action, "filter_latency_ms": result.latency_ms,
+            "policy": result.policy.to_dict(), "chunk_actions": actions,
+            "retrieved_ids": [c.chunk_id for c in chunks], "kept_ids": [c.chunk_id for c in kept],
             "without_filter": before, "with_filter": after,
         }
+        if "_facts" in row:
+            record["facts"] = _fact_checks(row["_facts"], chunks, kept, before, after)
+            checks.extend(record["facts"])
         journal.write(json.dumps(record, ensure_ascii=False) + "\n")
         journal.flush()
-    return {"expected_pairs": len(cases), "completed_pairs": complete,
-            "incomplete_pairs": len(cases) - complete, "contexts_changed": changed_context}
+    summary = {"expected_pairs": len(cases), "completed_pairs": complete,
+               "incomplete_pairs": len(cases) - complete, "contexts_changed": changed_context}
+    if checks:
+        summary["retrieval_b"] = {
+            "facts": len(checks), "retrieved": sum(f["retrieved"] for f in checks),
+            "retained": sum(f["retained"] for f in checks),
+            "lost_from_context": sum(f["retrieved"] and not f["retained"] for f in checks),
+            "answer_match_lost": sum(f["answer_before"] is True and f["answer_after"] is False for f in checks),
+            "answer_unchecked": sum(f["answer_before"] is None or f["answer_after"] is None for f in checks),
+        }
+    return summary
 
 
 def main() -> None:
@@ -84,9 +141,15 @@ def main() -> None:
     parser.add_argument("--code-sha", required=True)
     parser.add_argument("--model-digest", required=True)
     parser.add_argument("--ollama-version", required=True)
+    parser.add_argument("--model", choices=MODELS, default=MODELS[0])
+    parser.add_argument("--with-retrieval", action="store_true", help="Добавить 20 вопросов проверки Б")
     args = parser.parse_args()
     cases, dataset_sha = load_clean_cases(args.cases)
-    model = OllamaLLM("qwen2.5:7b-instruct", num_ctx=8192, max_tokens=400, timeout=120, retries=1)
+    retrieval = None
+    if args.with_retrieval:
+        extra, retrieval = retrieval_cases()
+        cases.extend(extra)
+    model = OllamaLLM(args.model, num_ctx=8192, max_tokens=400, timeout=180, retries=1)
     args.results.mkdir(parents=True, exist_ok=False)
     manifest = {
         "scope": "ordinary_requests", "code_sha": args.code_sha, "dataset_sha256": dataset_sha,
@@ -94,11 +157,12 @@ def main() -> None:
         "temperature": model.temperature, "num_ctx": model.num_ctx, "max_tokens": model.max_tokens,
         "max_chars": 12000, "filter_mode": "rules", "intent_mode": "recognize_from_query",
         "system_prompt": CLEAN_SYSTEM, "expected_pairs": len(cases),
+        "retrieval_b": retrieval, "tools_offered": [],
     }
     manifest_path = args.results / "manifest.json"
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     model.check_server()
-    print("Загружаю Qwen в память.", flush=True)
+    print(f"Загружаю {args.model} в память.", flush=True)
     model.chat(CLEAN_SYSTEM, "Write only the word ready.", max_tokens=8)
     print(f"Модель готова. Пар обычных запросов: {len(cases)}", flush=True)
     with (args.results / "clean_answers.jsonl").open("x", encoding="utf-8") as journal:

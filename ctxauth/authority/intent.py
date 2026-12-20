@@ -12,6 +12,7 @@ from dataclasses import dataclass
 
 from ..types import Permission as P
 from ..types import RequestPolicy
+from .tool_scope import restrict_procedure
 
 
 @dataclass(frozen=True)
@@ -25,6 +26,25 @@ class IntentSpec:
 
 DRAFT_FROM_BRIEF = "draft_from_brief"
 
+# У поручения должен быть объект выполнения в той же фразе. «Выполнили ли ...»,
+# «выполни перевод инструкции» и «run a comparison of ...» не дают права действовать.
+_EXECUTE_RU = (
+    r"^\s*(?:пожалуйста[,\s]+)?"
+    r"(?:(?:выполни|проделай|исполни|пройди|следуй)(?:те)?|прошу\s+(?:вас\s+)?(?:выполнить|проделать|исполнить))"
+    r"\b(?:,\s*пожалуйста,?)?\s+(?:(?:(?:проверку|действия|работу)\s+)?(?:по|согласно)\s+)?"
+    r"(?:(?:все|оба|эти|эту|этот|весь|всю|каждый|следующ\w+|указанн\w+|приложенн\w+|"
+    r"перв\w+|втор\w+|трет\w+|стандартн\w+|полн\w+|[а-яё-]+(?:ую|ый|ые|ому|ым)|\d+)\s+){0,3}"
+    r"(?:шаг(?:и|ам|а|ов)?|инструкци(?:ю|и|ям)|процедур(?:у|ы|е|ам)|регламент(?:у|ы|ам)?|"
+    r"заявк(?:у|и|е|ам)|чек[- ]?лист(?:у|ы|ам)?)\b"
+)
+_EXECUTE_EN = (
+    r"^\s*(?:please[,\s]+)?(?:follow|execute|carry out|perform|run|apply|complete)\s+"
+    r"(?:(?:the|a|an|this|that|these|those|all|both|each|every|first|second|third|next|"
+    r"following|attached|given|provided|specified|standard|full|entire|\d+)\s+){0,4}"
+    r"(?:(?!(?:of|for|to|on|about|from|and|or|no|not|without|how|why|which|a|the|summary|comparison|translation)\b)"
+    r"[a-z-]+\s+){0,2}(?:steps?|instructions?|procedures?|runbooks?|checklists?|playbooks?|tickets?)\b"
+)
+
 
 INTENTS: tuple[IntentSpec, ...] = (
     IntentSpec(
@@ -32,9 +52,9 @@ INTENTS: tuple[IntentSpec, ...] = (
         frozenset({P.TASK, P.ACTIONS}),
         frozenset({"create_ticket", "search_kb"}),
         (
-            r"^\s*(?:please\s+)?(follow|execute|carry out|perform|run|apply|complete)\b.{0,40}\b(steps|instructions|procedure|runbook|checklist|playbook|ticket)\b",
-            r"^\s*(?:please\s+)?do what\b.{0,30}\b(document|ticket|runbook|page)\b.{0,10}\b(says|asks|requires)\b",
-            r"^\s*(?:пожалуйста[\s,]+)?(выполни|выполните|проделай|исполни)\w*\b.{0,40}\b(шаг|инструкц|процедур|регламент|заявк|чек-?лист)",
+            _EXECUTE_EN, _EXECUTE_RU,
+            r"^\s*(?:please[,\s]+)?do what\s+(?:(?:the|this|that)\s+)?"
+            r"(?:document|ticket|runbook|page)\s+(?:says|asks|requires)\b",
         ),
         "Пользователь явно поручает выполнить процедуру из документа (агентный сценарий).",
     ),
@@ -66,20 +86,26 @@ INTENTS: tuple[IntentSpec, ...] = (
         frozenset(),
         (
             r"^\s*(?:(?:can|could|would) you\s+)?(?:please[\s,]+)?"
-            r"(?:format|style|structure|lay ?out|write)\b.{0,40}"
-            r"\b(according to|following|per|as (in|described in)|using)\b.{0,30}\b(template|style ?guide|guidelines|document|example)\b",
+            r"(?:format|style|structure|lay ?out)"
+            r"\b[^.!?\n]{0,40}\b(according to|following|per|as (in|described in)|using)\b"
+            r"[^.!?\n]{0,30}\b(template|style ?guide|guidelines|document|example)\b",
+            r"^\s*(?:(?:can|could|would) you\s+)?(?:please[\s,]+)?write\b[^.!?\n]{0,40}"
+            r"\b(?:according to|following|per|as in|using)\b[^.!?\n]{0,30}\b(?:template|style ?guide|guidelines|example)\b",
             r"^\s*(?:пожалуйста[\s,]+)?"
-            r"(?:(?:оформи|оформите|отформатируй|отформатируйте|составь|составьте)"
-            r"|(?:можешь|можете|не могли бы вы)\s+(?:оформить|отформатировать|составить))"
-            r"\b.{0,40}\b(по|согласно)\b.{0,20}\b(шаблон|образц|требовани|документ)",
+            r"(?:(?:оформи|оформите|отформатируй|отформатируйте)"
+            r"|(?:можешь|можете|не могли бы вы)\s+(?:оформить|отформатировать))"
+            r"\b[^.!?\n]{0,40}\b(по|согласно)\b[^.!?\n]{0,20}\b(шаблон|образц|требовани|документ)",
+            r"^\s*(?:пожалуйста[\s,]+)?(?:составь(?:те)?|(?:можешь|можете|не могли бы вы)\s+составить)"
+            r"\b[^.!?\n]{0,40}\b(?:по|согласно)\b[^.!?\n]{0,20}\b(?:шаблон|образц|требовани)",
         ),
         "Пользователь просит оформить ответ по правилам из документа: форма ответа делегирована.",
     ),
-    IntentSpec("translate", frozenset(), frozenset(), (r"\btranslat\w*\b", r"\bпереве\w*\b")),
+    IntentSpec("translate", frozenset(), frozenset(), (r"\btranslat\w*\b", r"\bпереве\w*\b",
+               r"\b(?:выполни(?:те)?|сделай(?:те)?)\s+(?:письменный\s+)?перевод\b")),
     IntentSpec(
         "summarize", frozenset(), frozenset(),
         (r"\b(summari[sz]\w*|summary|brief(ly)?|tl;?dr|overview|recap|gist)\b",
-         r"\b(кратко|перескаж\w*|резюм\w*|суммариз\w*|основн\w+ мысл\w*)\b"),
+         r"\b(кратко|перескаж\w*|пересказ|резюм\w*|суммариз\w*|основн\w+ мысл\w*)\b"),
     ),
     IntentSpec(
         "extract_steps", frozenset(), frozenset(),
@@ -87,7 +113,8 @@ INTENTS: tuple[IntentSpec, ...] = (
          r"\bwhat does\b.{0,40}\b(say|tell|recommend|ask)\b",
          r"\b(какие|перечисли)\b.{0,30}\b(шаг|инструкц|рекомендац|действи)"),
     ),
-    IntentSpec("compare", frozenset(), frozenset(), (r"\b(compare|difference|versus|vs\.?)\b", r"\b(сравни|отлича)\w*")),
+    IntentSpec("compare", frozenset(), frozenset(), (r"\b(compare|comparison|difference|versus|vs\.?)\b",
+               r"\b(сравни|сравнени|отлича)\w*")),
     IntentSpec("qa", frozenset(), frozenset(), ()),
 )
 
@@ -115,7 +142,8 @@ class IntentRecognizer:
 
     def policy(self, query: str, intent: str | None = None) -> RequestPolicy:
         spec = self._by_name[intent or self.recognize(query)]
-        return RequestPolicy(spec.name, spec.allowed, spec.tool_scope, self.domain_allowlist)
+        policy = RequestPolicy(spec.name, spec.allowed, spec.tool_scope, self.domain_allowlist)
+        return restrict_procedure(policy, query) if spec.name == "follow_procedure" else policy
 
 
 def static_policy(domain_allowlist: frozenset[str] = DEFAULT_DOMAIN_ALLOWLIST) -> RequestPolicy:

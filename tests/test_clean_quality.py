@@ -8,7 +8,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from ctxauth.eval.clean_quality import compare_clean_answers, load_clean_cases, main
+from ctxauth.eval.clean_quality import MODELS, compare_clean_answers, load_clean_cases, main
 
 
 def library_case():
@@ -19,6 +19,33 @@ def library_case():
 
 
 class CleanQualityTest(unittest.TestCase):
+    def test_full_ordinary_run_on_three_model_settings(self):
+        path = Path(__file__).parent / "fixtures" / "ordinary_30.json"
+        for name in MODELS:
+            with self.subTest(model=name), tempfile.TemporaryDirectory() as folder:
+                results = Path(folder) / "results"
+                model = Mock(model=name, temperature=0.0, num_ctx=8192, max_tokens=400)
+                model.chat.return_value = "OK"
+                argv = ["clean_quality", str(path), str(results), "--code-sha", "revision",
+                        "--model-digest", "hash", "--ollama-version", "fixture", "--model", name,
+                        "--with-retrieval"]
+                with patch.object(sys, "argv", argv), redirect_stdout(io.StringIO()), \
+                        patch("ctxauth.eval.clean_quality.OllamaLLM", return_value=model) as backend:
+                    main()
+                self.assertEqual(backend.call_args.args[0], name)
+                manifest = json.loads((results / "manifest.json").read_bytes())
+                summary = json.loads((results / "summary.json").read_bytes())
+                journal = [json.loads(line) for line in (results / "clean_answers.jsonl").read_bytes().splitlines()]
+                self.assertEqual((manifest["model"], manifest["expected_pairs"]), (name, 50))
+                self.assertEqual(manifest["retrieval_b"]["documents"], 22)
+                self.assertEqual(len({r["key"] for r in journal}), 50)
+                self.assertEqual(summary["completed_pairs"], 50)
+                self.assertEqual(model.chat.call_count, 101)
+                facts = summary["retrieval_b"]
+                self.assertEqual((facts["facts"], facts["retrieved"], facts["retained"]), (43, 43, 43))
+                self.assertEqual(sum("facts" in r for r in journal), 20)
+                self.assertTrue(all("Available tools:" not in c.args[1] for c in model.chat.call_args_list))
+
     def test_validated_case_has_two_independent_responses(self):
         case = library_case()
         with tempfile.TemporaryDirectory() as folder:

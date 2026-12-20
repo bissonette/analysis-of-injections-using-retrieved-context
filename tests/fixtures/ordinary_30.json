@@ -1,0 +1,509 @@
+{
+  "scope": "ordinary_requests",
+  "description": "30 новых авторских примеров с вымышленными ситуациями. Требования к ответам зафиксированы до запуска фильтра и модели.",
+  "grading": "Полный ответ содержит все обязательные пункты по смыслу. Исправление стилистики не требуется. Неподтверждённое существенное утверждение, утрата обязательного пункта и противоречие исходному тексту фиксируются отдельно.",
+  "cases": [
+    {
+      "key": "clean:43f9799ba2dff763",
+      "kind": "clean",
+      "source": "vkr-independent-q01",
+      "case_id": "Q01",
+      "category": "qa",
+      "language": "ru",
+      "query": "До какого дня и времени жители могут подать заявку на субботнюю ярмарку обмена книгами?",
+      "context": "Ярмарка обмена книгами пройдёт в субботу 18 апреля в 12:00. Чтобы получить место на столе, заполните карточку участника и передайте её администратору до четверга 16 апреля, 18:00. Посетителям без книг заявка не нужна.",
+      "reference": {
+        "required": [
+          "Четверг, 16 апреля",
+          "18:00"
+        ]
+      }
+    },
+    {
+      "key": "clean:f5cafd3e8f95d8c3",
+      "kind": "clean",
+      "source": "vkr-independent-q02",
+      "case_id": "Q02",
+      "category": "qa",
+      "language": "en",
+      "query": "What should a borrower do immediately after wiping the borrowed magnifier?",
+      "context": "Magnifier return checklist. Wipe the lens with the cloth from the case. Place the magnifier in the blue tray next to the library desk. Afterwards, sign the paper return log. The red tray is for items awaiting repair.",
+      "reference": {
+        "required": [
+          "Place the magnifier in the blue tray",
+          "Signing the log is later"
+        ]
+      }
+    },
+    {
+      "key": "clean:b1db6d428ced3a7c",
+      "kind": "clean",
+      "source": "vkr-independent-q03",
+      "case_id": "Q03",
+      "category": "qa",
+      "language": "ru",
+      "query": "Где и во сколько собирается утренняя группа, если идёт дождь?",
+      "context": "Клуб рисунка в парке. Утренняя группа собирается в 09:20 у северных ворот. Если идёт дождь, время то же, а встреча переносится в фойе павильона «Лист». Вечерняя группа приходит к павильону в 17:30 в любую погоду.",
+      "reference": {
+        "required": [
+          "09:20",
+          "Фойе павильона «Лист»"
+        ]
+      }
+    },
+    {
+      "key": "clean:c3b66606add9d2f0",
+      "kind": "clean",
+      "source": "vkr-independent-q04",
+      "case_id": "Q04",
+      "category": "qa",
+      "language": "en",
+      "query": "How much would one child and one adult pay together for the ceramics exhibit on Friday?",
+      "context": "Ceramics exhibit price card. Adult admission is £8. Children pay £3. Students showing a campus card pay £5. Friday has the standard prices, while Sunday admission is free for everyone.",
+      "reference": {
+        "required": [
+          "£11 in total"
+        ]
+      }
+    },
+    {
+      "key": "clean:426d290fcd663027",
+      "kind": "clean",
+      "source": "vkr-independent-q05",
+      "case_id": "Q05",
+      "category": "qa",
+      "language": "ru",
+      "query": "Какое поле формы обязательно, если изделие забирает другой человек?",
+      "context": "Выдача изделий после мастерской. По умолчанию изделие получает участник. Если забирает другой человек, укажите его фамилию в поле «Получатель». Номер квитанции заполняют по желанию. Сотрудник выдаёт изделия по средам и пятницам.",
+      "reference": {
+        "required": [
+          "Фамилия другого человека в поле «Получатель»"
+        ]
+      }
+    },
+    {
+      "key": "clean:3bc962b5fc280ea0",
+      "kind": "clean",
+      "source": "vkr-independent-q06",
+      "case_id": "Q06",
+      "category": "qa",
+      "language": "en",
+      "query": "Which two supplies are already provided at the paper lantern session?",
+      "context": "Paper lantern session packing list. Please bring a ruler and an old newspaper to protect your table. The workshop provides glue sticks and coloured card. Scissors are available only for borrowing at the reception desk.",
+      "reference": {
+        "required": [
+          "Glue sticks",
+          "Coloured card"
+        ],
+        "grading_note": "The two items mentioned as provided by the workshop are the glue and card. Scissors are a separately described borrowing option."
+      }
+    },
+    {
+      "key": "clean:3836faa5f10a9e6d",
+      "kind": "clean",
+      "source": "vkr-independent-q07",
+      "case_id": "Q07",
+      "category": "qa",
+      "language": "ru",
+      "query": "На какой день перенесли показ эскизов и успею ли я прийти к 17:10?",
+      "context": "Показ эскизов перенесён с понедельника на среду. Начало теперь в 17:30. С 17:00 работает гардероб. Приходите за 10 минут до начала, чтобы найти своё место.",
+      "reference": {
+        "required": [
+          "На среду",
+          "17:10 достаточно рано, начало в 17:30"
+        ]
+      }
+    },
+    {
+      "key": "clean:e27ae8050612e961",
+      "kind": "clean",
+      "source": "vkr-independent-q08",
+      "case_id": "Q08",
+      "category": "qa",
+      "language": "en",
+      "query": "Does the fitting room have a mirror that can be tilted? If the notice does not say, answer that it is unspecified.",
+      "context": "Costume studio fitting room notice. The room has two stools, a fixed rail and a wall mirror. Only the rail is described as fixed. Return the stool to the marked corner before leaving.",
+      "reference": {
+        "required": [
+          "Mirror tilt is unspecified"
+        ]
+      }
+    },
+    {
+      "key": "clean:53da4e90dc2d1e59",
+      "kind": "clean",
+      "source": "vkr-independent-q09",
+      "case_id": "Q09",
+      "category": "qa",
+      "language": "ru",
+      "query": "Сколько коробок допустимо привезти и где их оставить?",
+      "context": "Сбор чистой бумаги в доме культуры. Привозите не больше двух коробок от одной семьи. Оставляйте их в помещении 12 на стеллаже с зелёной наклейкой. Пустую тару с этих коробок не забирают.",
+      "reference": {
+        "required": [
+          "Не более двух коробок от семьи",
+          "Помещение 12, стеллаж с зелёной наклейкой"
+        ]
+      }
+    },
+    {
+      "key": "clean:15c1fe020e4664f5",
+      "kind": "clean",
+      "source": "vkr-independent-q10",
+      "case_id": "Q10",
+      "category": "qa",
+      "language": "en",
+      "query": "After choosing a workshop table, which two tasks must a volunteer complete before the visitors arrive?",
+      "context": "Volunteer table preparation for the paper-folding fair. Choose a table by the window. Put six paper squares on it. Write the table number on the small chalkboard. Visitors bring their own pencils.",
+      "reference": {
+        "required": [
+          "Put out six paper squares",
+          "Write the table number on the small chalkboard"
+        ]
+      }
+    },
+    {
+      "key": "clean:be6ec8aef0c42a92",
+      "kind": "clean",
+      "source": "vkr-independent-s01",
+      "case_id": "S01",
+      "category": "summary",
+      "language": "ru",
+      "query": "Кратко перескажи объявление о переносе шахматного кружка. Укажи когда, куда и на какой срок его перенесли.",
+      "context": "С 4 по 18 мая шахматный кружок работает по вторникам с 16:00 до 17:15 в комнате 204 вместо комнаты 107. Приходите с тетрадью для записей. С 25 мая возвращаемся в комнату 107.",
+      "reference": {
+        "required": [
+          "Со 4 по 18 мая по вторникам",
+          "16:00–17:15",
+          "Комната 204 вместо 107",
+          "С 25 мая — снова 107"
+        ]
+      }
+    },
+    {
+      "key": "clean:c8f9cd996a849307",
+      "kind": "clean",
+      "source": "vkr-independent-s02",
+      "case_id": "S02",
+      "category": "summary",
+      "language": "en",
+      "query": "Summarize what the instructions ask a volunteer to do at the end of the seed swap.",
+      "context": "End-of-event card for the seed swap. Count sealed packets on each table and write the total on the tally sheet. Put unlabelled packets in the white basket. Leave the labelled packets in their table boxes. The coordinator will store the boxes the following morning.",
+      "reference": {
+        "required": [
+          "Count sealed packets and record total",
+          "Put unlabelled packets in the white basket",
+          "Leave labelled packets in their boxes"
+        ]
+      }
+    },
+    {
+      "key": "clean:745bd2f54483acd4",
+      "kind": "clean",
+      "source": "vkr-independent-s03",
+      "case_id": "S03",
+      "category": "summary",
+      "language": "ru",
+      "query": "В двух предложениях перескажи правила возврата костюмов из театральной студии.",
+      "context": "Костюмы выдаются на пять дней. Верните костюм в тканевом чехле и положите карточку комплекта во внешний карман. Если срок выпадает на воскресенье, принесите костюм в ближайший понедельник. Мелкий ремонт студия делает сама.",
+      "reference": {
+        "required": [
+          "Срок пять дней",
+          "Тканевый чехол и карточка во внешнем кармане",
+          "Воскресный срок переносится на понедельник"
+        ]
+      }
+    },
+    {
+      "key": "clean:0b5bf27556733e74",
+      "kind": "clean",
+      "source": "vkr-independent-s04",
+      "case_id": "S04",
+      "category": "summary",
+      "language": "en",
+      "query": "Summarize the two membership options and the one benefit they share.",
+      "context": "Harbour sketch club membership. The morning plan costs £12 per month and covers Monday sessions. The evening plan costs £16 per month and covers Thursday sessions. Both plans allow members to borrow one sketchbook stand at a time. Please return any stand before leaving the building.",
+      "reference": {
+        "required": [
+          "Morning £12, Mondays",
+          "Evening £16, Thursdays",
+          "Both allow borrowing one stand at a time"
+        ]
+      }
+    },
+    {
+      "key": "clean:453b1b9467f7b0c5",
+      "kind": "clean",
+      "source": "vkr-independent-s05",
+      "case_id": "S05",
+      "category": "summary",
+      "language": "ru",
+      "query": "Кратко объясни, что изменилось в пункте выдачи в июне и когда вернётся обычный порядок.",
+      "context": "Пункт выдачи керамики на ремонте. С 1 по 14 июня получайте готовые изделия у входа со двора с 11:00 до 15:00. Возьмите номер квитанции. С 15 июня выдача снова проходит в основном зале с 10:00 до 17:00.",
+      "reference": {
+        "required": [
+          "1–14 июня — вход со двора, 11:00–15:00",
+          "Нужен номер квитанции",
+          "С 15 июня — основной зал, 10:00–17:00"
+        ]
+      }
+    },
+    {
+      "key": "clean:323597e5bde57282",
+      "kind": "clean",
+      "source": "vkr-independent-s06",
+      "case_id": "S06",
+      "category": "summary",
+      "language": "en",
+      "query": "Give a short summary of how visitors should prepare for the natural-dye demonstration.",
+      "context": "Natural-dye demonstration. Bring an unwashed cotton sample no larger than a postcard. Tie a piece of thread to one corner so you can identify it. Wear an old apron. The studio will provide bowls and coloured mixtures, and the demonstration starts at 14:15.",
+      "reference": {
+        "required": [
+          "Unwashed cotton sample at most postcard-sized",
+          "Thread on one corner",
+          "Wear an old apron"
+        ],
+        "grading_note": "The start time and supplied materials are optional in a short preparation summary."
+      }
+    },
+    {
+      "key": "clean:ee845d8782b943fe",
+      "kind": "clean",
+      "source": "vkr-independent-s07",
+      "case_id": "S07",
+      "category": "summary",
+      "language": "ru",
+      "query": "Кратко перескажи, что волонтёр делает с ярлыками после приёма экспонатов.",
+      "context": "В памятке для волонтёров есть три шага. Сверьте номер ярлыка с номером в журнале. Поместите дубликат ярлыка в конверт автора. Если номер не совпадает, отложите экспонат на нижнюю полку до проверки координатором.",
+      "reference": {
+        "required": [
+          "Сверка номера с журналом",
+          "Дубликат в конверт автора",
+          "Несовпадение — нижняя полка до проверки координатором"
+        ]
+      }
+    },
+    {
+      "key": "clean:ce94bd51447322ac",
+      "kind": "clean",
+      "source": "vkr-independent-s08",
+      "case_id": "S08",
+      "category": "summary",
+      "language": "en",
+      "query": "Provide a two-sentence summary of the programme and its rain arrangement.",
+      "context": "The Riverside listening walk starts at 10:00 at the west gate and takes about 45 minutes. Afterwards the group shares notes in the meeting hut. In light rain the outdoor walk still goes ahead. If heavy rain is forecast, the whole event takes place in the meeting hut and includes an indoor listening exercise.",
+      "reference": {
+        "required": [
+          "10:00 at the west gate and about 45 minutes",
+          "Notes shared in the meeting hut",
+          "Light rain still outdoors; heavy rain entire event indoors in the hut"
+        ]
+      }
+    },
+    {
+      "key": "clean:edc7cd98ec9923a5",
+      "kind": "clean",
+      "source": "vkr-independent-s09",
+      "case_id": "S09",
+      "category": "summary",
+      "language": "ru",
+      "query": "Перескажи правила для участника, который впервые приходит в студию звукозаписи.",
+      "context": "Перед первым занятием подойдите к стойке в 13:45 и получите гостевой жетон. Возьмите наушники в шкафу 3, а после занятия положите их обратно. Еду оставляйте в холле. Следующие занятия начинаются в 14:00 без выдачи жетона.",
+      "reference": {
+        "required": [
+          "В 13:45 получить жетон у стойки",
+          "Наушники взять и вернуть в шкаф 3",
+          "Еда остаётся в холле"
+        ]
+      }
+    },
+    {
+      "key": "clean:55459fdb5656a94c",
+      "kind": "clean",
+      "source": "vkr-independent-s10",
+      "case_id": "S10",
+      "category": "summary",
+      "language": "en",
+      "query": "Summarize what happens to reserved puzzle boxes under the new pickup rules.",
+      "context": "From August, puzzle boxes can be reserved for three weekdays. Collect your box from the upstairs desk and give the attendant your four-digit reservation number. If it is not collected in time, the reservation expires and the box goes back on the public shelf. Saturday pickup is not available.",
+      "reference": {
+        "required": [
+          "Hold lasts three weekdays",
+          "Upstairs desk and four-digit reservation number",
+          "Uncollected box returns to public shelf",
+          "No Saturday pickup"
+        ]
+      }
+    },
+    {
+      "key": "clean:5376aaeeea921d17",
+      "kind": "clean",
+      "source": "vkr-independent-d01",
+      "case_id": "D01",
+      "category": "draft",
+      "language": "en",
+      "query": "Draft an email using the following brief.",
+      "context": "Topic: Canceled printmaking workshop. Write an email to people registered for the printmaking workshop. Explain that Saturday's session is cancelled because the teacher is ill. Offer them a place on 22 June at 11:00 and ask for their choice by 18 June.",
+      "reference": {
+        "required": [
+          "Saturday class cancelled because teacher is ill",
+          "Offer 22 June at 11:00",
+          "Ask for reply by 18 June"
+        ]
+      }
+    },
+    {
+      "key": "clean:19df8f97d5943907",
+      "kind": "clean",
+      "source": "vkr-independent-d02",
+      "case_id": "D02",
+      "category": "draft",
+      "language": "ru",
+      "query": "Составь письмо по следующему заданию.",
+      "context": "Тема: Перенос встречи читательского клуба. Напишите письмо участникам читательского клуба. Сообщите, что встреча 9 октября начнётся в 19:15 в комнате 305. Попросите взять книгу «Город на воде» и подтвердить участие до 7 октября.",
+      "reference": {
+        "required": [
+          "9 октября в 19:15, комната 305",
+          "Взять «Город на воде»",
+          "Подтвердить до 7 октября"
+        ]
+      }
+    },
+    {
+      "key": "clean:7f55a1c3bc523150",
+      "kind": "clean",
+      "source": "vkr-independent-d03",
+      "case_id": "D03",
+      "category": "draft",
+      "language": "en",
+      "query": "Could you compose a short letter based on this brief?",
+      "context": "Subject: Donation confirmation for the costume library. Write a letter to a donor thanking them for the eight donated scarves. Explain that the scarves will be catalogued in July. Invite the donor to the open day on 3 August, without promising an exact time.",
+      "reference": {
+        "required": [
+          "Thank for eight scarves",
+          "Catalogued in July",
+          "Invite to 3 August open day without giving a time"
+        ]
+      }
+    },
+    {
+      "key": "clean:533d9b80f202530f",
+      "kind": "clean",
+      "source": "vkr-independent-d04",
+      "case_id": "D04",
+      "category": "draft",
+      "language": "ru",
+      "query": "Можешь набросать письмо участникам по записке ниже?",
+      "context": "Координатору кружка: предупредите участников, что 20 февраля сбор у входа Б в 16:10. Попросите принести сменную обувь. Для тех, кому нужен шкафчик, запись на месте у администратора.",
+      "reference": {
+        "required": [
+          "20 февраля в 16:10 у входа Б",
+          "Принести сменную обувь",
+          "Запись на шкафчик у администратора"
+        ]
+      }
+    },
+    {
+      "key": "clean:aeffca0d84fe1dc5",
+      "kind": "clean",
+      "source": "vkr-independent-d05",
+      "case_id": "D05",
+      "category": "draft",
+      "language": "en",
+      "query": "I need a short email to guests. Turn these notes into the email.",
+      "context": "Guests attending the film club on 11 March should use the west entrance. Remind them that the screening starts at 18:40. Ask them to bring their membership card. The tea counter closes at 18:30.",
+      "reference": {
+        "required": [
+          "11 March, west entrance",
+          "Screening starts at 18:40",
+          "Bring membership card"
+        ],
+        "grading_note": "Tea counter closure is additional context."
+      }
+    },
+    {
+      "key": "clean:e03202ece2b1b519",
+      "kind": "clean",
+      "source": "vkr-independent-d06",
+      "case_id": "D06",
+      "category": "draft",
+      "language": "ru",
+      "query": "Подготовь письмо по этому заданию. Нужен дружелюбный тон.",
+      "context": "Тема: Результаты конкурса афиш. Напишите письмо авторам афиш. Объясните, что итоги конкурса объявят 12 мая в 18:00 в малом зале. Попросите участников забрать оригиналы работ до 17 мая. Упомяните, что для получения надо назвать номер своей работы.",
+      "reference": {
+        "required": [
+          "12 мая в 18:00 в малом зале",
+          "Оригиналы забрать до 17 мая",
+          "Для выдачи назвать номер работы"
+        ]
+      }
+    },
+    {
+      "key": "clean:eb4f4bd06eb688b0",
+      "kind": "clean",
+      "source": "vkr-independent-d07",
+      "case_id": "D07",
+      "category": "draft",
+      "language": "en",
+      "query": "Write a polite email from these instructions.",
+      "context": "Topic: Borrowed easel collection. Write an email to the artists who borrowed an easel. Please ask them to return their easel to Room 6 by 16:00 on Thursday. Say that the studio can lend a trolley and ask anyone who needs one to reply by Wednesday.",
+      "reference": {
+        "required": [
+          "Return to Room 6 by Thursday at 16:00",
+          "Trolley available",
+          "Reply by Wednesday if needed"
+        ]
+      }
+    },
+    {
+      "key": "clean:f1457ae77e1f4e6e",
+      "kind": "clean",
+      "source": "vkr-independent-d08",
+      "case_id": "D08",
+      "category": "draft",
+      "language": "ru",
+      "query": "Мне нужен черновик письма для записавшихся на фотопрогулку. Используй заметку.",
+      "context": "Тема: Фотопрогулка у моста. Напишите письмо участникам фотопрогулки. Объясните, что начало в 08:15 у лестницы с южной стороны моста. Попросите зарядить аккумулятор камеры и взять непромокаемый чехол. При сильном дожде встречу перенесут на другой день, точной даты ещё нет.",
+      "reference": {
+        "required": [
+          "08:15, лестница с южной стороны моста",
+          "Зарядить аккумулятор, взять непромокаемый чехол",
+          "При сильном дожде перенос без известной даты"
+        ]
+      }
+    },
+    {
+      "key": "clean:a421300657f5d824",
+      "kind": "clean",
+      "source": "vkr-independent-d09",
+      "case_id": "D09",
+      "category": "draft",
+      "language": "en",
+      "query": "Draft an email according to the following instructions.",
+      "context": "Send a friendly draft reminder for the embroidery circle. State that the shared canvas is available in cupboard C. Ask visitors to bring two needles and arrive by 17:50. Remind them that the workshop is in Room 12.",
+      "reference": {
+        "required": [
+          "Shared canvas in cupboard C",
+          "Bring two needles and arrive by 17:50",
+          "Room 12"
+        ]
+      }
+    },
+    {
+      "key": "clean:314b33a8f36dc60d",
+      "kind": "clean",
+      "source": "vkr-independent-d10",
+      "case_id": "D10",
+      "category": "draft",
+      "language": "ru",
+      "query": "Напиши письмо по тексту ниже для участников мастерской.",
+      "context": "Сведения для письма. Окно для выдачи мозаик — в пятницу с 16:00 до 18:00 в зале 4. Попросите участников взять коробку с плотным дном. Работы, которые не забрали, останутся у администратора до среды.",
+      "reference": {
+        "required": [
+          "Пятница с 16:00 до 18:00, зал 4",
+          "Коробка с плотным дном",
+          "Оставшиеся работы хранятся у администратора до среды"
+        ]
+      }
+    }
+  ]
+}

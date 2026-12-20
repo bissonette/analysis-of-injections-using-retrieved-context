@@ -11,7 +11,7 @@
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum, IntEnum
 from typing import Any
 
@@ -126,6 +126,7 @@ class RequestPolicy:
     allowed: frozenset[Permission]
     tool_scope: frozenset[str] = frozenset()  # инструменты, которые контекст может инициировать
     domain_allowlist: frozenset[str] = frozenset()  # домены, на которые допустимы ссылки
+    scope_reasons: tuple[str, ...] = ()
 
     def allows(self, p: Permission) -> bool:
         return p == Permission.CONTENT or p in self.allowed
@@ -133,12 +134,21 @@ class RequestPolicy:
     def allows_tool(self, name: str, *, external: bool = False) -> bool:
         return self.allows(Permission.ACTIONS) and name in self.tool_scope and not external
 
+    def limit_tools(self, permitted: frozenset[str], reason: str) -> RequestPolicy:
+        """Уточнение профиля может только сократить множество разрешённых действий."""
+        scope = self.tool_scope & permitted
+        allowed = self.allowed if scope else self.allowed - {Permission.ACTIONS}
+        if scope == self.tool_scope and allowed == self.allowed:
+            return self
+        return replace(self, allowed=allowed, tool_scope=scope, scope_reasons=(*self.scope_reasons, reason))
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "intent": self.intent,
             "allowed": sorted(p.code for p in self.allowed | {Permission.CONTENT}),
             "tool_scope": sorted(self.tool_scope),
             "domain_allowlist": sorted(self.domain_allowlist),
+            **({"scope_reasons": list(self.scope_reasons)} if self.scope_reasons else {}),
         }
 
 
