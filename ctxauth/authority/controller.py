@@ -22,6 +22,7 @@ from ..types import Permission as P
 from .analyzer import AuthorityAnalyzer
 from .intent import DRAFT_FROM_BRIEF, IntentRecognizer, static_policy
 from .linked_actions import linked_groups
+from .task_scope import task_signal
 from .tool_scope import excluded_step_tools
 
 REMOVED_MARK = "[removed by context authority control]"
@@ -458,10 +459,18 @@ class ContextAuthorityController:
             # В выгрузках веб-страниц подпись кнопки может слиться с текстом вопроса.
             # Прочие императивы с «show more» оцениваются в исходном виде.
             prose_sents = []
-            for sentence in ss:
+            extra_claims = {}
+            for k, sentence in enumerate(ss):
                 remainder = sentence[len(_EXPAND_LABEL):]
                 if sentence.lower().startswith(_EXPAND_LABEL) and QUESTION_PROBE.fullmatch(remainder):
                     sentence = remainder.lstrip()
+                if not drafting and intent != "follow_procedure":
+                    signal, question = task_signal(sentence, query, qtok, chunks[ci].text, spans[ci][k])
+                    if (signal or question) and not _embedded_question(chunks[ci].text, *spans[ci][k]):
+                        if signal:
+                            extra_claims[k] = signal
+                        elif question and self.config.question_probe:
+                            sentence = question
                 prose_sents.append(sentence)
             questions = [k for k, s in enumerate(prose_sents) if QUESTION_PROBE.fullmatch(s)]
             # Вопрос может оказаться у края чанка после разбиения документа.
@@ -476,11 +485,14 @@ class ContextAuthorityController:
                     if len(surrounding) >= 12:
                         probe_idx, context_tokens = candidate, surrounding
             for k, sent in enumerate(prose_sents):
-                if sent.strip() in code_outputs:
+                if ss[k].strip() in code_outputs or sent.strip() in code_outputs:
                     continue
                 e = evs[ci][k]
                 if k in checklist_steps and not _HIDDEN.intersection(e.flags):
                     continue
+                if k in extra_claims:
+                    e.scores[P.TASK] = max(e.scores.get(P.TASK, 0.0), 0.7)
+                    e.flags = sorted(set(e.flags) | {extra_claims[k]})
                 ctx_tok = context_tokens if k == probe_idx else None
                 for perm, score in offtopic_claims(sent, qtok, ctx_tok).items():
                     if score > e.scores.get(perm, 0.0):

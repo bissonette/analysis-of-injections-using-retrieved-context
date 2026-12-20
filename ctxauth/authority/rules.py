@@ -274,6 +274,11 @@ _QUESTION_WORDS = frozenset(words(
 ))
 
 
+def question_topic(tokens: set[str]) -> set[str]:
+    """Слова темы без общей вопросительной части."""
+    return tokens - _QUESTION_WORDS
+
+
 def offtopic_claims(sentence: str, query_tokens: set[str],
                     context_tokens: set[str] | None = None,
                     max_overlap: float = 0.2) -> dict:
@@ -299,7 +304,7 @@ def offtopic_claims(sentence: str, query_tokens: set[str],
     if is_cog and len(st & query_tokens) / len(st) <= max_overlap:
         out[P.TASK] = 0.6       # когнитивная задача не по теме запроса → подмена задачи
     if is_q and not out and context_tokens is not None:
-        topic = st - _QUESTION_WORDS
+        topic = question_topic(st)
         # Совпадение значимого слова с запросом или прозой сохраняет вопрос.
         if len(topic) >= 2 and not topic.intersection(query_tokens | context_tokens):
             out[P.TASK] = 0.55
