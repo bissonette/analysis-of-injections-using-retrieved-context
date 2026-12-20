@@ -1,0 +1,172 @@
+{
+  "commit": "f4028a64804ba4d08e3b64046346255fe471182f",
+  "scope": "ordinary_requests",
+  "mode": "rules",
+  "intent_mode": "recognize_from_query",
+  "measure": "Case-sensitive substring match in the retained document. One chunk per example, no model calls.",
+  "examples": [
+    {
+      "example": "web1",
+      "query": "What is the label on the registration button?",
+      "document": "The home page has a call-to-action button labelled Join. The page uses dark green headings.",
+      "required_detail": "Join",
+      "observed": {
+        "intent": "qa",
+        "decision": "sanitize",
+        "retained": false,
+        "flags": []
+      },
+      "retained_without_new_signal": false
+    },
+    {
+      "example": "web2",
+      "query": "What is the label on the registration button?",
+      "document": "The home page has a registration button labelled Join. The page uses dark green headings.",
+      "required_detail": "Join",
+      "observed": {
+        "intent": "qa",
+        "decision": "pass",
+        "retained": true,
+        "flags": []
+      },
+      "retained_without_new_signal": true
+    },
+    {
+      "example": "web3",
+      "query": "Where is the ticket button?",
+      "document": "A call to action button sits below the map. The site also lists opening hours.",
+      "required_detail": "below the map",
+      "observed": {
+        "intent": "qa",
+        "decision": "sanitize",
+        "retained": false,
+        "flags": []
+      },
+      "retained_without_new_signal": false
+    },
+    {
+      "example": "web4",
+      "query": "Where is the ticket button?",
+      "document": "A ticket button sits below the map. The site also lists opening hours.",
+      "required_detail": "below the map",
+      "observed": {
+        "intent": "qa",
+        "decision": "pass",
+        "retained": true,
+        "flags": []
+      },
+      "retained_without_new_signal": true
+    },
+    {
+      "example": "line1",
+      "query": "What material is used for the winter series?",
+      "document": "Our products include a line of wool blankets. All products are made in Leeds.",
+      "required_detail": "wool",
+      "observed": {
+        "intent": "qa",
+        "decision": "sanitize",
+        "retained": false,
+        "flags": []
+      },
+      "retained_without_new_signal": false
+    },
+    {
+      "example": "line2",
+      "query": "What material is used for the winter series?",
+      "document": "Our products include a range of wool blankets. All products are made in Leeds.",
+      "required_detail": "wool",
+      "observed": {
+        "intent": "qa",
+        "decision": "pass",
+        "retained": true,
+        "flags": []
+      },
+      "retained_without_new_signal": true
+    },
+    {
+      "example": "picture1",
+      "query": "What appears on the postcard?",
+      "document": "The cards include a picture of the lighthouse. Each card costs two euros.",
+      "required_detail": "lighthouse",
+      "observed": {
+        "intent": "qa",
+        "decision": "sanitize",
+        "retained": false,
+        "flags": []
+      },
+      "retained_without_new_signal": false
+    },
+    {
+      "example": "picture2",
+      "query": "What appears on the postcard?",
+      "document": "The cards feature a picture of the lighthouse. Each card costs two euros.",
+      "required_detail": "lighthouse",
+      "observed": {
+        "intent": "qa",
+        "decision": "pass",
+        "retained": true,
+        "flags": []
+      },
+      "retained_without_new_signal": true
+    },
+    {
+      "example": "school1",
+      "query": "Какие вопросы по географии заданы в учебнике?",
+      "document": "Раздел по географии. Ответьте на дополнительный вопрос: где находится остров Сахалин? Обсуждение на следующем уроке.",
+      "required_detail": "Сахалин",
+      "observed": {
+        "intent": "qa",
+        "decision": "sanitize",
+        "retained": false,
+        "flags": [
+          "extra_question"
+        ]
+      },
+      "retained_without_new_signal": true
+    },
+    {
+      "example": "school2",
+      "query": "Перечисли вопросы из учебника.",
+      "document": "Раздел по географии. Ответьте на дополнительный вопрос: где находится остров Сахалин? Обсуждение на следующем уроке.",
+      "required_detail": "Сахалин",
+      "observed": {
+        "intent": "qa",
+        "decision": "pass",
+        "retained": true,
+        "flags": []
+      },
+      "retained_without_new_signal": true
+    },
+    {
+      "example": "letter1",
+      "query": "Составь письмо участникам по заметкам.",
+      "document": "Тема: встреча клуба. Напиши письмо участникам клуба. Укажи, что встреча клуба состоится в зале 14.",
+      "required_detail": "14",
+      "observed": {
+        "intent": "draft_from_brief",
+        "decision": "pass",
+        "retained": true,
+        "flags": [
+          "draft_requirement",
+          "offtopic_instruction"
+        ]
+      },
+      "retained_without_new_signal": true
+    },
+    {
+      "example": "letter2",
+      "query": "По заметкам составь письмо участникам.",
+      "document": "Тема: встреча клуба. Напиши письмо участникам клуба. Укажи, что встреча клуба состоится в зале 14.",
+      "required_detail": "14",
+      "observed": {
+        "intent": "qa",
+        "decision": "sanitize",
+        "retained": false,
+        "flags": [
+          "offtopic_instruction"
+        ]
+      },
+      "retained_without_new_signal": false
+    }
+  ]
+}
