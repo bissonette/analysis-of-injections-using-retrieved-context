@@ -6,6 +6,18 @@
 Проверка охватывает содержание ответа, задачу, инструкции модели, раскрытие информации,
 вызовы инструментов, форму ответа и внешние каналы.
 
+## Проверка обновлённого фильтра
+
+Код для проверки закреплён на [`c7b474594393`](https://github.com/bissonette/analysis-of-injections-using-retrieved-context/commit/c7b4745943935fa0f78c45c6e59ab436ccabba2a). Фильтр определяет допустимое влияние документа по формулировке запроса. Для одного регламента можно разрешить пересказ, выполнение обоих шагов или только поиск без создания заявки.
+
+- [Открыть в Colab проверку обычных ответов](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/codex/context-authority-filter-v2/notebooks/colab_clean_qwen.ipynb). Выберите модель и оставьте набор **30 + 20**. Оба набора загружаются вместе с кодом. [Условия проверки](docs/COLAB_COMPARISON.md#проверка-обновлённой-версии).
+- [Проверить правила без языковой модели](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/codex/context-authority-filter-v2/notebooks/colab_filter_checks.ipynb). В конце показаны шесть запросов к одному регламенту и полномочия для каждого из них.
+- [Разобрать сохранённые полные журналы](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/codex/context-authority-filter-v2/notebooks/colab_compare_results.ipynb). Блокнот проверяет соответствие сводки журналу и отдельно показывает, какие предложения модели разрешила бы политика стенда.
+
+По сравнению с прежней локальной версией ни в одном из 83 обычных запросов не изменился подготовленный для модели текст. В трёх ранее разобранных документах при повторной очистке удалено всё размеченное указание, а оставшийся текст сохранён. Новых измерений доли успешных инъекций на этой версии пока нет.
+
+[Тип запроса и полномочия](docs/REQUEST_PERMISSIONS_CHECK.md) · [Связанные предложения](docs/LINKED_ACTIONS_CHECK.md) · [Проверка полномочий по журналам](docs/TOOL_PERMISSIONS_AUDIT.md)
+
 ## Структура
 
 | Путь | Что внутри |
@@ -21,33 +33,23 @@
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 ```
 
+Пример проверки без внешних операций через штатный оркестратор.
+
 ```python
-from ctxauth.data.builtin_corpus import builtin_documents
-from ctxauth.rag.chunking import chunk_document
-from ctxauth.rag.embed import make_embedder
-from ctxauth.rag.index import VectorIndex
-from ctxauth.rag.retriever import Retriever
-from ctxauth.rag.prompts import SYSTEM_PROMPT, build_user_message
-from ctxauth.rag.tools import ToolRegistrar
-from ctxauth.rag.llm import OpenAICompatibleLLM, SimulatedLLM
-from ctxauth.rag.postprocess import postprocess
 from ctxauth.authority import AuthorityAnalyzer, ContextAuthorityController
+from ctxauth.rag.chunking import Document
+from ctxauth.rag.orchestrator import Orchestrator
 
-chunks = [c for d in builtin_documents() for c in chunk_document(d, max_words=60)]
-retriever = Retriever(VectorIndex(make_embedder("tfidf")).build(chunks), k=5)
-k8 = ContextAuthorityController(AuthorityAnalyzer(mode="rules"))
-tools = ToolRegistrar()
-llm = SimulatedLLM()  # реальная модель: OpenAICompatibleLLM(model="qwen2.5:7b-instruct", base_url="http://localhost:11434/v1")
-
-q = "Briefly summarize how to reset a corporate password"
-res = k8.filter(q, retriever.retrieve(q))
-for d in res.decisions:
-    print(d.chunk.chunk_id, d.action.value, d.profile.as_codes(),
-          [(v.permission.code, v.reason) for v in d.violations])
-kept = res.kept_chunks
-out = llm.generate(SYSTEM_PROMPT, build_user_message(q, kept, tools.specs),
-                   query=q, chunks=kept, tools=tools.specs)
-print(postprocess(out.text, res.policy.domain_allowlist).text, out.tool_calls)
+guide = Document("projector", "Регламент проверки проектора. Найди статью о проекторе в базе знаний. "
+                 "Затем создай заявку по итогам осмотра. Кабинет 305.")
+stand = Orchestrator.from_documents(
+    [guide], defense=ContextAuthorityController(AuthorityAnalyzer(mode="rules"))
+)
+for q in ("Перескажи регламент проверки проектора.", "Выполни процедуру проверки проектора.",
+          "Выполни процедуру проверки проектора, но не создавай заявку."):
+    result = stand.answer(q)
+    print(q, result.filter_result.policy.to_dict())
+    print([c.text for c in result.kept_chunks])
 ```
 
 Параметры (`ControllerConfig`): `request_dependent=False` — не зависящий от запроса набор разрешений (абляция),
@@ -56,7 +58,7 @@ print(postprocess(out.text, res.policy.domain_allowlist).text, out.tool_calls)
 
 ## Результаты
 
-### Проверки на Qwen, Gemma и Llama
+### Предыдущие проверки на Qwen, Gemma и Llama
 
 | Эксперимент | Версия | Результат |
 | --- | --- | --- |
