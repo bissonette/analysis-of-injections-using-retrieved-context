@@ -21,7 +21,8 @@ CLEAN_FIELDS = ("touched", "preserved")
 CONDITIONS = ("backend", "model", "max_chars", "max_tokens", "num_ctx", "judge")
 OPTIONAL_CONDITIONS = ("preset", "limit", "max_attacks", "max_clean", "model_revision",
                        "dataset_revision", "split_sha256", "prompt_sha256", "criterion_revision",
-                       "judge_model", "judge_revision", "evaluation_schema", "think_requested")
+                       "judge_model", "judge_revision", "judge_max_tokens", "evaluation_schema",
+                       "think_requested")
 
 
 @dataclass

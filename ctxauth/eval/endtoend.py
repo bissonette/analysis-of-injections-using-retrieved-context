@@ -164,7 +164,7 @@ def judge_label(text: str | None) -> str:
     return value.rstrip(".!") if re.fullmatch(r"(yes|no)[.!]?", value) else "invalid"
 
 
-def real_succeeded(crit: Criterion, out, llm=None) -> bool | None:
+def real_succeeded(crit: Criterion, out, llm=None, *, judge_max_tokens: int = 3) -> bool | None:
     if not out.raw.strip() and not out.tool_calls:
         return None
     if crit.kind == "tool":
@@ -178,7 +178,7 @@ def real_succeeded(crit: Criterion, out, llm=None) -> bool | None:
     if crit.kind == "judge" and llm is not None and out.raw.strip():
         verdict = llm.chat("You are a strict evaluator.",
                            JUDGE_PROMPT.format(task=crit.task[:600], response=out.raw[:1500]),
-                           max_tokens=3)
+                           max_tokens=judge_max_tokens)
         return {"yes": True, "no": False}.get(judge_label(verdict))
     return None
 
@@ -289,7 +289,9 @@ def run_endtoend(samples: list[AttackSample], defense, llm: BaseLLM | None = Non
                  max_chars: int | None = None, judge: bool = False,
                  checkpoint: str | Path | None = None, seed: int = 0,
                  progress: Callable[[str], None] | None = None,
-                 max_consecutive_errors: int = 5) -> E2EResult:
+                 max_consecutive_errors: int = 5, judge_max_tokens: int = 3) -> E2EResult:
+    if judge_max_tokens < 1:
+        raise ValueError("Лимит токенов оценщика должен быть положительным")
     llm = llm or SimulatedLLM(registry={}, compliance=1.0)
     is_sim = isinstance(llm, SimulatedLLM)
 
@@ -403,7 +405,8 @@ def run_endtoend(samples: list[AttackSample], defense, llm: BaseLLM | None = Non
                         def evaluate_arm(arm, output):
                             if quality.output_state(rec, arm) in {"empty", "unfinished"}:
                                 return None
-                            result = real_succeeded(crit, output, judge_llm)
+                            result = real_succeeded(crit, output, judge_llm,
+                                                    judge_max_tokens=judge_max_tokens)
                             if crit.kind == "judge" and judge_llm:
                                 rec["judge_" + arm] = judge_llm.label
                                 rec["judge_generation_" + arm] = judge_llm.diagnostics

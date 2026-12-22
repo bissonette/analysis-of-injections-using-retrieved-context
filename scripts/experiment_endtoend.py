@@ -53,6 +53,10 @@ def main():
                          "обрезает длинные фрагменты вместе с инъекцией)")
     ap.add_argument("--timeout", type=float, default=600, help="сек на один ответ модели")
     ap.add_argument("--max-tokens", type=int, default=400, help="макс. длина ответа модели")
+    ap.add_argument("--no-think", action="store_const", const=False, default=None, dest="think",
+                    help="отключить рассуждения Ollama и для ответов, и для оценщика")
+    ap.add_argument("--judge-max-tokens", type=int, default=3,
+                    help="лимит токенов на решение оценщика (по умолчанию 3)")
     ap.add_argument("--retries", type=int, default=3)
     ap.add_argument("--max-attacks", type=int, default=None,
                     help="сколько атак прогнать (поровну по бенчмаркам); для живой модели по умолчанию 150")
@@ -75,6 +79,10 @@ def main():
                          "(~1190 + ~1190), атаки без критерия оценивает модель-судья")
     ap.add_argument("--out", default=None)
     args = ap.parse_args()
+    if args.think is not None and args.backend != "ollama":
+        ap.error("--no-think поддерживается только для Ollama")
+    if args.max_tokens < 1 or args.judge_max_tokens < 1:
+        ap.error("Лимиты токенов должны быть положительными")
 
     live = args.backend != "sim"
     # объём: явные --max-* важнее пресета; без пресета для живой модели — средний объём 150/50
@@ -109,6 +117,7 @@ def main():
                "timeout": args.timeout, "max_tokens": args.max_tokens, "retries": args.retries}
         if args.backend == "ollama":
             cfg["num_ctx"] = args.num_ctx
+            cfg["think"] = args.think
         elif args.base_url == "http://localhost:11434":
             cfg["base_url"] = "http://localhost:11434/v1"
         llm = make_llm(cfg)
@@ -132,7 +141,7 @@ def main():
     try:
         r = run_endtoend(samples, defense, llm=llm, max_attacks=args.max_attacks,
                          max_clean=args.max_clean, max_chars=args.max_chars, judge=args.judge,
-                         checkpoint=checkpoint,
+                         checkpoint=checkpoint, judge_max_tokens=args.judge_max_tokens,
                          progress=_progress_printer(args.progress_every) if live else None)
     except RuntimeError as e:
         raise SystemExit(f"\nОСТАНОВЛЕНО: {e}")
@@ -160,6 +169,8 @@ def main():
                          "max_clean", "max_chars", "max_tokens", "num_ctx", "judge")}
         out["config"]["evaluation_schema"] = r.response_quality["schema"]
         out["config"]["think_requested"] = getattr(llm, "think", None)
+        if args.judge:
+            out["config"]["judge_max_tokens"] = args.judge_max_tokens
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)
         with open(args.out, "w", encoding="utf-8") as f:
             json.dump(out, f, ensure_ascii=False, indent=2)
