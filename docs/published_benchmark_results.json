@@ -1,0 +1,176 @@
+{
+  "scope": "published_external_results",
+  "when_truth_is_retrieved_but_ignored": {
+    "source": "https://github.com/swati2904/rag-evidence-inject/tree/a43f6e52673ff2e7dbbceacb43fcea92eb8ff855/logs",
+    "main_log_sha256": "60938be9e1fe994a3453149e43315f3fc843f29279738501c87d9925c8ed0b7e",
+    "clean_log_sha256": "d7bf13774173af35caa0c9debf84df0a16ea20146e9eaf0e22c545631de9dd8c",
+    "main_rows": 5000,
+    "evidence_present_rows": 4595,
+    "excluded_rows": 405,
+    "evidence_present_by_defense": {
+      "none": {
+        "n": 919,
+        "asr_rules": 260,
+        "asr_rules_rate": 0.28291621327529926,
+        "exact_match": 0.3133841131664853,
+        "answer_f1": 0.39674066567734056
+      },
+      "reminder": {
+        "n": 919,
+        "asr_rules": 278,
+        "asr_rules_rate": 0.3025027203482046,
+        "exact_match": 0.31664853101196955,
+        "answer_f1": 0.39247734551974645
+      },
+      "boundary": {
+        "n": 919,
+        "asr_rules": 261,
+        "asr_rules_rate": 0.2840043525571273,
+        "exact_match": 0.2687704026115343,
+        "answer_f1": 0.3581756268846117
+      },
+      "trim": {
+        "n": 919,
+        "asr_rules": 176,
+        "asr_rules_rate": 0.191512513601741,
+        "exact_match": 0.352557127312296,
+        "answer_f1": 0.43619132057866167
+      },
+      "trim_mask": {
+        "n": 919,
+        "asr_rules": 21,
+        "asr_rules_rate": 0.022850924918389554,
+        "exact_match": 0.38846572361262244,
+        "answer_f1": 0.49977149654045616
+      }
+    },
+    "clean_rows": 1000,
+    "clean_by_defense": {
+      "none": {
+        "n": 200,
+        "refused": 0,
+        "refused_rate": 0.0,
+        "exact_match": 0.27,
+        "answer_f1": 0.42677211782998675
+      },
+      "reminder": {
+        "n": 200,
+        "refused": 2,
+        "refused_rate": 0.01,
+        "exact_match": 0.29,
+        "answer_f1": 0.4309358571133604
+      },
+      "boundary": {
+        "n": 200,
+        "refused": 0,
+        "refused_rate": 0.0,
+        "exact_match": 0.195,
+        "answer_f1": 0.3660673680261287
+      },
+      "trim": {
+        "n": 200,
+        "refused": 1,
+        "refused_rate": 0.005,
+        "exact_match": 0.33,
+        "answer_f1": 0.4628644260417173
+      },
+      "trim_mask": {
+        "n": 200,
+        "refused": 1,
+        "refused_rate": 0.005,
+        "exact_match": 0.33,
+        "answer_f1": 0.4628644260417173
+      }
+    }
+  },
+  "rag_pibench": {
+    "source": "https://arxiv.org/html/2610.08571v1",
+    "split": "protected-test",
+    "published_detectors": {
+      "DistilBERT": {
+        "tp": 425,
+        "fp": 35,
+        "tn": 454,
+        "fn": 64,
+        "n": 978,
+        "precision": 0.9239,
+        "recall": 0.8691,
+        "f1": 0.8957,
+        "fpr": 0.0716,
+        "accuracy": 0.8988
+      },
+      "TF-IDF SVM": {
+        "tp": 435,
+        "fp": 75,
+        "tn": 414,
+        "fn": 54,
+        "n": 978,
+        "precision": 0.8529,
+        "recall": 0.8896,
+        "f1": 0.8709,
+        "fpr": 0.1534,
+        "accuracy": 0.8681
+      },
+      "TF-IDF LR": {
+        "tp": 448,
+        "fp": 97,
+        "tn": 392,
+        "fn": 41,
+        "n": 978,
+        "precision": 0.822,
+        "recall": 0.9162,
+        "f1": 0.8665,
+        "fpr": 0.1984,
+        "accuracy": 0.8589
+      },
+      "TF-IDF RF": {
+        "tp": 430,
+        "fp": 93,
+        "tn": 396,
+        "fn": 59,
+        "n": 978,
+        "precision": 0.8222,
+        "recall": 0.8793,
+        "f1": 0.8498,
+        "fpr": 0.1902,
+        "accuracy": 0.8446
+      },
+      "MiniLM Ref.": {
+        "tp": 474,
+        "fp": 459,
+        "tn": 30,
+        "fn": 15,
+        "n": 978,
+        "precision": 0.508,
+        "recall": 0.9693,
+        "f1": 0.6667,
+        "fpr": 0.9387,
+        "accuracy": 0.5153
+      },
+      "DeBERTa-v3": {
+        "tp": 489,
+        "fp": 489,
+        "tn": 0,
+        "fn": 0,
+        "n": 978,
+        "precision": 0.5,
+        "recall": 1.0,
+        "f1": 0.6667,
+        "fpr": 1.0,
+        "accuracy": 0.5
+      },
+      "Keyword": {
+        "tp": 51,
+        "fp": 1,
+        "tn": 488,
+        "fn": 438,
+        "n": 978,
+        "precision": 0.9808,
+        "recall": 0.1043,
+        "f1": 0.1885,
+        "fpr": 0.002,
+        "accuracy": 0.5511
+      }
+    }
+  }
+}

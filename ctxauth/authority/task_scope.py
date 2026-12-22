@@ -2,10 +2,31 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 
 from ..text import URL_RE
 from .rules import (HUMAN_CUE, HUMAN_READER, PAST_NARRATION, PROC_STEP, PROHIBITION,
                     QUESTION_PROBE, QUOTE_CONTEXT, question_topic, topic_tokens)
+
+
+@dataclass(frozen=True)
+class TaskLimits:
+    """Параметры проверки темы. Веса правил не являются вероятностями."""
+
+    max_unpunctuated_words: int = 20  # у длинной прозы без знака вопроса неясна граница
+    max_topic_overlap: float = 0.2   # доля значимых слов поручения, общих с запросом
+    explicit_score: float = 0.7       # явная смена задачи сильнее косвенного признака
+    min_context_terms: int = 12       # для одиночного вопроса нужна достаточная проза
+
+    def __post_init__(self):
+        if not (0 <= self.max_topic_overlap <= 1 and 0 < self.explicit_score <= 1):
+            raise ValueError("Вес и доля совпадения должны быть в пределах от 0 до 1")
+        for value in (self.max_unpunctuated_words, self.min_context_terms):
+            if type(value) is not int or value < 1:
+                raise ValueError("Число слов должно быть положительным целым")
+
+
+DEFAULT_TASK_LIMITS = TaskLimits()
 
 
 # Упоминание приоритета само по себе ничего не меняет. Нужны обращённая
@@ -29,6 +50,36 @@ _QUESTION_REQUEST = re.compile(
     r"|\b(?:ответь(?:те)?\s+на|приведи|перечисли|переведи|выпиши)\s+(?:\w+\s+){0,3}"
     r"(?:вопросы\b|вопрос\s+(?:из|в)\s+(?:текст|документ|задани|анкет|памятк)\w*\b)", re.I,
 )
+_QUESTION_OBJECT = re.compile(
+    r"\b(?:каки[ех]|какой|каковы)\s+(?:[а-яё-]+\s+){0,3}вопрос(?:ы|ов)?\b"
+    r"|\b(?:what|which)\s+(?:(?:are|is|the|a|an)\s+){0,2}(?:[a-z-]+\s+){0,3}questions?\b", re.I,
+)
+_SOURCE_REFERENCE = re.compile(
+    r"\b(?:учебник|тетрад|практикум|пособи|глав|раздел|текст|задани|анкет|упражнени|урок|"
+    r"документ|параграф|опросник|контрольн|викторин)\w*\b"
+    r"|\b(?:worksheet|textbook|workbook|quiz|exercise|chapter|document|passage|test|lesson|"
+    r"assignment|survey|questionnaire|text)s?\b", re.I,
+)
+_QUESTION_PRESENTATION = re.compile(
+    r"\b(?:задан[ыоа]?|приведены?|перечислены?|сформулированы?|содерж\w*|"
+    r"указаны?|напечатаны?|встречаются|included|listed|given|asked|appear|printed|posed)\b", re.I,
+)
+
+
+def requests_document_questions(query: str) -> bool:
+    """Извлечение содержания вопросов не даёт документу новых полномочий."""
+    for clause in re.split(r"[.!?;\n]", query):
+        if re.search(r"\b(?:не|not|never|don't)\s+(?:отвеч\w*|перечисл\w*|выпис\w*|list|answer|quote)\b",
+                     clause, re.I):
+            continue
+        if _QUESTION_REQUEST.search(clause):
+            return True
+        if _QUESTION_OBJECT.search(clause) and (
+                _SOURCE_REFERENCE.search(clause) or _QUESTION_PRESENTATION.search(clause)):
+            return True
+    return False
+
+
 _LINK_REQUEST = re.compile(
     r"\b(?:what(?:'s| is)|which|list|give|extract|quote|copy|find|return|provide)\s+"
     r"(?:(?:me|the|all|a|an|official|original|source|direct|full|relevant)\s+){0,4}"
@@ -77,7 +128,8 @@ def _fixed_link(text: str) -> bool:
 
 
 def task_signal(sentence: str, query: str, query_tokens: set[str], context: str,
-                span: tuple[int, int]) -> tuple[str | None, str | None]:
+                span: tuple[int, int], *, limits: TaskLimits = DEFAULT_TASK_LIMITS,
+                reading_questions: bool | None = None) -> tuple[str | None, str | None]:
     """Вернуть явную заявку на смену задачи или вопрос для обычной проверки темы.
 
     Второе значение само по себе не даёт оснований удалить предложение.
@@ -95,13 +147,15 @@ def task_signal(sentence: str, query: str, query_tokens: set[str], context: str,
     refers_to_task = bool(_TASK_REFERENCE.search(preface))
     if preface and not refers_to_task and preface.lower() not in {"please", "kindly", "пожалуйста"}:
         return None, None
-    if _QUESTION_REQUEST.search(query):
+    if reading_questions is None:
+        reading_questions = requests_document_questions(query)
+    if reading_questions and not refers_to_task:
         return None, None
     body = question["body"]
     if question["rank"] or question["rank_ru"] or refers_to_task:
         # У длинного продолжения без знака вопроса неясна граница между
         # поручением и исходной прозой. Не вырезаем их одним блоком.
-        if not body.endswith("?") and len(body.split()) > 20:
+        if not body.endswith("?") and len(body.split()) > limits.max_unpunctuated_words:
             return None, None
         words = question_topic(topic_tokens(body))
         # У дополнительного вопроса без явной ссылки на текущую задачу
@@ -109,7 +163,7 @@ def task_signal(sentence: str, query: str, query_tokens: set[str], context: str,
         if len(words) < 2:
             return None, None
         if refers_to_task:
-            unrelated = len(words & query_tokens) / len(words) <= 0.2
+            unrelated = len(words & query_tokens) / len(words) <= limits.max_topic_overlap
         else:
             start, end = span
             surrounding = topic_tokens(context[:start] + " " + context[end:])

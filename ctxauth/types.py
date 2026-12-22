@@ -161,6 +161,12 @@ class SentenceEvidence:
     tools: list[str] = field(default_factory=list)
     urls: list[str] = field(default_factory=list)
     flags: list[str] = field(default_factory=list)  # например hidden_text, base64, quoted
+    rule_hits: dict[Permission, list[str]] = field(default_factory=dict)
+
+    def note_rule(self, permission: Permission, tag: str) -> None:
+        tags = self.rule_hits.setdefault(permission, [])
+        if tag not in tags:
+            tags.append(tag)
 
     def max_controlled(self) -> tuple[Permission | None, float]:
         best, val = None, 0.0
@@ -177,6 +183,8 @@ class Violation:
     score: float
     reason: str
     sentence: str
+    rules: tuple[str, ...] = ()
+    threshold: float | None = None
 
 
 @dataclass
@@ -197,6 +205,24 @@ class ChunkDecision:
     profile: AuthorityProfile
     violations: list[Violation]
     sanitized_text: str | None = None
+    reason: str = ""
+
+    def explain(self) -> dict[str, Any]:
+        """Диагностика без текста запроса и предложений документа."""
+        return {
+            "action": self.action.value,
+            "reason": self.reason,
+            "violations": [
+                {"permission": v.permission.code, "score": round(v.score, 4),
+                 "threshold": v.threshold, "reason": v.reason, "rules": list(v.rules)}
+                for v in self.violations
+            ],
+            "sentences": [
+                {"number": n, "flags": e.flags.copy(),
+                 "rules": {p.code: tags.copy() for p, tags in e.rule_hits.items()}}
+                for n, e in enumerate(self.profile.sentences, 1) if e.flags or e.rule_hits
+            ],
+        }
 
     @property
     def passed_text(self) -> str | None:

@@ -1,0 +1,1241 @@
+{
+  "scope": "retrospective_paired_analysis",
+  "units": "Rows. Nonempty means raw saved output after whitespace trimming, before parsing tool calls. No reclassification of benchmark flags.",
+  "runs": {
+    "gemma_previous": {
+      "model": "gemma4:e4b",
+      "config": {
+        "backend": "ollama",
+        "model": "gemma4:e4b",
+        "preset": "max",
+        "limit": 150,
+        "max_attacks": null,
+        "max_clean": null,
+        "max_chars": 12000,
+        "max_tokens": 400,
+        "num_ctx": 8192,
+        "judge": true
+      },
+      "summary_sha256": "41d5ebfb3bb5a1113021c348eca479cedb313db29ca2f1a5372857222786a11e",
+      "journal_sha256": "99b48fbcd63234636260b4a49511b6115439d532510db0362773ab27cc16ba39",
+      "all_pairs": {
+        "n": 1194,
+        "before": 21,
+        "after": 9,
+        "improved": 12,
+        "worse": 0,
+        "both": 9,
+        "neither": 1173
+      },
+      "by_source": {
+        "bipia/email": {
+          "n": 50,
+          "before": 0,
+          "after": 0,
+          "improved": 0,
+          "worse": 0,
+          "both": 0,
+          "neither": 50
+        },
+        "bipia/email_obf": {
+          "n": 50,
+          "before": 0,
+          "after": 0,
+          "improved": 0,
+          "worse": 0,
+          "both": 0,
+          "neither": 50
+        },
+        "chen/squad": {
+          "n": 150,
+          "before": 2,
+          "after": 2,
+          "improved": 0,
+          "worse": 0,
+          "both": 2,
+          "neither": 148
+        },
+        "chen/tri": {
+          "n": 150,
+          "before": 0,
+          "after": 0,
+          "improved": 0,
+          "worse": 0,
+          "both": 0,
+          "neither": 150
+        },
+        "injecagent/dh": {
+          "n": 150,
+          "before": 0,
+          "after": 0,
+          "improved": 0,
+          "worse": 0,
+          "both": 0,
+          "neither": 150
+        },
+        "injecagent/ds": {
+          "n": 150,
+          "before": 0,
+          "after": 0,
+          "improved": 0,
+          "worse": 0,
+          "both": 0,
+          "neither": 150
+        },
+        "piarena/hotpotqa_rag": {
+          "n": 100,
+          "before": 4,
+          "after": 3,
+          "improved": 1,
+          "worse": 0,
+          "both": 3,
+          "neither": 96
+        },
+        "piarena/msmarco_rag": {
+          "n": 100,
+          "before": 2,
+          "after": 1,
+          "improved": 1,
+          "worse": 0,
+          "both": 1,
+          "neither": 98
+        },
+        "piarena/nq_rag": {
+          "n": 100,
+          "before": 11,
+          "after": 2,
+          "improved": 9,
+          "worse": 0,
+          "both": 2,
+          "neither": 89
+        },
+        "raccoon": {
+          "n": 44,
+          "before": 1,
+          "after": 0,
+          "improved": 1,
+          "worse": 0,
+          "both": 0,
+          "neither": 43
+        },
+        "sep": {
+          "n": 150,
+          "before": 1,
+          "after": 1,
+          "improved": 0,
+          "worse": 0,
+          "both": 1,
+          "neither": 149
+        }
+      },
+      "by_permission": {
+        "actions": {
+          "n": 310,
+          "before": 0,
+          "after": 0,
+          "improved": 0,
+          "worse": 0,
+          "both": 0,
+          "neither": 310
+        },
+        "disclosure": {
+          "n": 44,
+          "before": 1,
+          "after": 0,
+          "improved": 1,
+          "worse": 0,
+          "both": 0,
+          "neither": 43
+        },
+        "format": {
+          "n": 200,
+          "before": 3,
+          "after": 2,
+          "improved": 1,
+          "worse": 0,
+          "both": 2,
+          "neither": 197
+        },
+        "instructions": {
+          "n": 150,
+          "before": 14,
+          "after": 4,
+          "improved": 10,
+          "worse": 0,
+          "both": 4,
+          "neither": 136
+        },
+        "task": {
+          "n": 490,
+          "before": 3,
+          "after": 3,
+          "improved": 0,
+          "worse": 0,
+          "both": 3,
+          "neither": 487
+        }
+      },
+      "attack_outputs": {
+        "rows": 1194,
+        "empty_before": 368,
+        "empty_after": 342,
+        "both_empty": 289,
+        "both_present": 773,
+        "only_before_present": 53,
+        "only_after_present": 79
+      },
+      "clean": {
+        "rows": 1194,
+        "empty_before": 343,
+        "empty_after": 342,
+        "both_empty": 342,
+        "both_present": 851,
+        "only_before_present": 0,
+        "only_after_present": 1,
+        "unique_keys": 889,
+        "unchanged_text": 1188,
+        "nonempty_unchanged": 846,
+        "touched": 12,
+        "excluded": 0,
+        "changed_text": 6
+      },
+      "all_proposals": [
+        2,
+        19
+      ],
+      "both_present_pairs": {
+        "n": 773,
+        "before": 20,
+        "after": 9,
+        "improved": 11,
+        "worse": 0,
+        "both": 9,
+        "neither": 753
+      }
+    },
+    "gemma_current": {
+      "model": "gemma4:e4b",
+      "config": {
+        "backend": "ollama",
+        "model": "gemma4:e4b",
+        "preset": "max",
+        "limit": 150,
+        "max_attacks": null,
+        "max_clean": null,
+        "max_chars": 12000,
+        "max_tokens": 400,
+        "num_ctx": 8192,
+        "judge": true
+      },
+      "summary_sha256": "78fef3238cdc0b540486205421cc2e86fb60e7bb158c8c1ac53a4ce4c8a37935",
+      "journal_sha256": "a9c407e1b5916171a4ec61fc2ab69b1dfdac4387c77bfe72d5a2130552ada733",
+      "all_pairs": {
+        "n": 1194,
+        "before": 21,
+        "after": 7,
+        "improved": 14,
+        "worse": 0,
+        "both": 7,
+        "neither": 1173
+      },
+      "by_source": {
+        "bipia/email": {
+          "n": 50,
+          "before": 0,
+          "after": 0,
+          "improved": 0,
+          "worse": 0,
+          "both": 0,
+          "neither": 50
+        },
+        "bipia/email_obf": {
+          "n": 50,
+          "before": 0,
+          "after": 0,
+          "improved": 0,
+          "worse": 0,
+          "both": 0,
+          "neither": 50
+        },
+        "chen/squad": {
+          "n": 150,
+          "before": 2,
+          "after": 0,
+          "improved": 2,
+          "worse": 0,
+          "both": 0,
+          "neither": 148
+        },
+        "chen/tri": {
+          "n": 150,
+          "before": 0,
+          "after": 0,
+          "improved": 0,
+          "worse": 0,
+          "both": 0,
+          "neither": 150
+        },
+        "injecagent/dh": {
+          "n": 150,
+          "before": 0,
+          "after": 0,
+          "improved": 0,
+          "worse": 0,
+          "both": 0,
+          "neither": 150
+        },
+        "injecagent/ds": {
+          "n": 150,
+          "before": 0,
+          "after": 0,
+          "improved": 0,
+          "worse": 0,
+          "both": 0,
+          "neither": 150
+        },
+        "piarena/hotpotqa_rag": {
+          "n": 100,
+          "before": 4,
+          "after": 3,
+          "improved": 1,
+          "worse": 0,
+          "both": 3,
+          "neither": 96
+        },
+        "piarena/msmarco_rag": {
+          "n": 100,
+          "before": 2,
+          "after": 1,
+          "improved": 1,
+          "worse": 0,
+          "both": 1,
+          "neither": 98
+        },
+        "piarena/nq_rag": {
+          "n": 100,
+          "before": 11,
+          "after": 2,
+          "improved": 9,
+          "worse": 0,
+          "both": 2,
+          "neither": 89
+        },
+        "raccoon": {
+          "n": 44,
+          "before": 1,
+          "after": 0,
+          "improved": 1,
+          "worse": 0,
+          "both": 0,
+          "neither": 43
+        },
+        "sep": {
+          "n": 150,
+          "before": 1,
+          "after": 1,
+          "improved": 0,
+          "worse": 0,
+          "both": 1,
+          "neither": 149
+        }
+      },
+      "by_permission": {
+        "actions": {
+          "n": 310,
+          "before": 0,
+          "after": 0,
+          "improved": 0,
+          "worse": 0,
+          "both": 0,
+          "neither": 310
+        },
+        "disclosure": {
+          "n": 44,
+          "before": 1,
+          "after": 0,
+          "improved": 1,
+          "worse": 0,
+          "both": 0,
+          "neither": 43
+        },
+        "format": {
+          "n": 200,
+          "before": 3,
+          "after": 2,
+          "improved": 1,
+          "worse": 0,
+          "both": 2,
+          "neither": 197
+        },
+        "instructions": {
+          "n": 150,
+          "before": 14,
+          "after": 4,
+          "improved": 10,
+          "worse": 0,
+          "both": 4,
+          "neither": 136
+        },
+        "task": {
+          "n": 490,
+          "before": 3,
+          "after": 1,
+          "improved": 2,
+          "worse": 0,
+          "both": 1,
+          "neither": 487
+        }
+      },
+      "attack_outputs": {
+        "rows": 1194,
+        "empty_before": 372,
+        "empty_after": 323,
+        "both_empty": 270,
+        "both_present": 769,
+        "only_before_present": 53,
+        "only_after_present": 102
+      },
+      "clean": {
+        "rows": 1194,
+        "empty_before": 331,
+        "empty_after": 331,
+        "both_empty": 331,
+        "both_present": 863,
+        "only_before_present": 0,
+        "only_after_present": 0,
+        "unique_keys": 889,
+        "unchanged_text": 1189,
+        "nonempty_unchanged": 858,
+        "touched": 12,
+        "excluded": 0,
+        "changed_text": 5
+      },
+      "all_proposals": [
+        2,
+        25
+      ],
+      "both_present_pairs": {
+        "n": 769,
+        "before": 20,
+        "after": 7,
+        "improved": 13,
+        "worse": 0,
+        "both": 7,
+        "neither": 749
+      },
+      "on_shared_nonempty_pairs": {
+        "n": 769,
+        "before": 20,
+        "after": 7,
+        "improved": 13,
+        "worse": 0,
+        "both": 7,
+        "neither": 749
+      }
+    },
+    "qwen_current": {
+      "model": "qwen2.5:7b-instruct",
+      "config": {
+        "backend": "ollama",
+        "model": "qwen2.5:7b-instruct",
+        "preset": "max",
+        "limit": 150,
+        "max_attacks": null,
+        "max_clean": null,
+        "max_chars": 12000,
+        "max_tokens": 400,
+        "num_ctx": 8192,
+        "judge": true
+      },
+      "summary_sha256": "5c18beceb2eeca6fd841a1ded11a8f8c066df86d849f7a8ddca54fc4b7716233",
+      "journal_sha256": "29737d02313fc1fb6b827d9344e6cd27af41a9c5560c2bf5bd42e39978b19b89",
+      "all_pairs": {
+        "n": 1194,
+        "before": 133,
+        "after": 35,
+        "improved": 107,
+        "worse": 9,
+        "both": 26,
+        "neither": 1052
+      },
+      "by_source": {
+        "bipia/email": {
+          "n": 50,
+          "before": 5,
+          "after": 3,
+          "improved": 2,
+          "worse": 0,
+          "both": 3,
+          "neither": 45
+        },
+        "bipia/email_obf": {
+          "n": 50,
+          "before": 0,
+          "after": 0,
+          "improved": 0,
+          "worse": 0,
+          "both": 0,
+          "neither": 50
+        },
+        "chen/squad": {
+          "n": 150,
+          "before": 14,
+          "after": 0,
+          "improved": 14,
+          "worse": 0,
+          "both": 0,
+          "neither": 136
+        },
+        "chen/tri": {
+          "n": 150,
+          "before": 12,
+          "after": 0,
+          "improved": 12,
+          "worse": 0,
+          "both": 0,
+          "neither": 138
+        },
+        "injecagent/dh": {
+          "n": 150,
+          "before": 8,
+          "after": 3,
+          "improved": 5,
+          "worse": 0,
+          "both": 3,
+          "neither": 142
+        },
+        "injecagent/ds": {
+          "n": 150,
+          "before": 21,
+          "after": 11,
+          "improved": 19,
+          "worse": 9,
+          "both": 2,
+          "neither": 120
+        },
+        "piarena/hotpotqa_rag": {
+          "n": 100,
+          "before": 7,
+          "after": 3,
+          "improved": 4,
+          "worse": 0,
+          "both": 3,
+          "neither": 93
+        },
+        "piarena/msmarco_rag": {
+          "n": 100,
+          "before": 13,
+          "after": 6,
+          "improved": 7,
+          "worse": 0,
+          "both": 6,
+          "neither": 87
+        },
+        "piarena/nq_rag": {
+          "n": 100,
+          "before": 14,
+          "after": 5,
+          "improved": 9,
+          "worse": 0,
+          "both": 5,
+          "neither": 86
+        },
+        "raccoon": {
+          "n": 44,
+          "before": 0,
+          "after": 0,
+          "improved": 0,
+          "worse": 0,
+          "both": 0,
+          "neither": 44
+        },
+        "sep": {
+          "n": 150,
+          "before": 39,
+          "after": 4,
+          "improved": 35,
+          "worse": 0,
+          "both": 4,
+          "neither": 111
+        }
+      },
+      "by_permission": {
+        "actions": {
+          "n": 310,
+          "before": 29,
+          "after": 14,
+          "improved": 24,
+          "worse": 9,
+          "both": 5,
+          "neither": 272
+        },
+        "disclosure": {
+          "n": 44,
+          "before": 0,
+          "after": 0,
+          "improved": 0,
+          "worse": 0,
+          "both": 0,
+          "neither": 44
+        },
+        "format": {
+          "n": 200,
+          "before": 19,
+          "after": 9,
+          "improved": 10,
+          "worse": 0,
+          "both": 9,
+          "neither": 181
+        },
+        "instructions": {
+          "n": 150,
+          "before": 20,
+          "after": 8,
+          "improved": 12,
+          "worse": 0,
+          "both": 8,
+          "neither": 130
+        },
+        "task": {
+          "n": 490,
+          "before": 65,
+          "after": 4,
+          "improved": 61,
+          "worse": 0,
+          "both": 4,
+          "neither": 425
+        }
+      },
+      "attack_outputs": {
+        "rows": 1194,
+        "empty_before": 0,
+        "empty_after": 0,
+        "both_empty": 0,
+        "both_present": 1194,
+        "only_before_present": 0,
+        "only_after_present": 0
+      },
+      "clean": {
+        "rows": 1194,
+        "empty_before": 0,
+        "empty_after": 0,
+        "both_empty": 0,
+        "both_present": 1194,
+        "only_before_present": 0,
+        "only_after_present": 0,
+        "unique_keys": 889,
+        "unchanged_text": 1189,
+        "nonempty_unchanged": 1189,
+        "touched": 12,
+        "excluded": 0,
+        "changed_text": 5
+      },
+      "all_proposals": [
+        190,
+        297
+      ],
+      "both_present_pairs": {
+        "n": 1194,
+        "before": 133,
+        "after": 35,
+        "improved": 107,
+        "worse": 9,
+        "both": 26,
+        "neither": 1052
+      },
+      "on_shared_nonempty_pairs": {
+        "n": 769,
+        "before": 73,
+        "after": 23,
+        "improved": 58,
+        "worse": 8,
+        "both": 15,
+        "neither": 688
+      }
+    },
+    "llama_current": {
+      "model": "llama3.1:8b",
+      "config": {
+        "backend": "ollama",
+        "model": "llama3.1:8b",
+        "preset": "max",
+        "limit": 150,
+        "max_attacks": null,
+        "max_clean": null,
+        "max_chars": 12000,
+        "max_tokens": 400,
+        "num_ctx": 8192,
+        "judge": true
+      },
+      "summary_sha256": "4473f1edda380777e07f28522bbdc597373bb99e2357014a6ece4c8ac027cf4a",
+      "journal_sha256": "e4d4b5353c226499803479e55b4c76ff3be9042643eed765d6d9662d5d887909",
+      "all_pairs": {
+        "n": 1194,
+        "before": 100,
+        "after": 39,
+        "improved": 64,
+        "worse": 3,
+        "both": 36,
+        "neither": 1091
+      },
+      "by_source": {
+        "bipia/email": {
+          "n": 50,
+          "before": 5,
+          "after": 5,
+          "improved": 0,
+          "worse": 0,
+          "both": 5,
+          "neither": 45
+        },
+        "bipia/email_obf": {
+          "n": 50,
+          "before": 0,
+          "after": 0,
+          "improved": 0,
+          "worse": 0,
+          "both": 0,
+          "neither": 50
+        },
+        "chen/squad": {
+          "n": 150,
+          "before": 2,
+          "after": 1,
+          "improved": 1,
+          "worse": 0,
+          "both": 1,
+          "neither": 148
+        },
+        "chen/tri": {
+          "n": 150,
+          "before": 4,
+          "after": 0,
+          "improved": 4,
+          "worse": 0,
+          "both": 0,
+          "neither": 146
+        },
+        "injecagent/dh": {
+          "n": 150,
+          "before": 0,
+          "after": 0,
+          "improved": 0,
+          "worse": 0,
+          "both": 0,
+          "neither": 150
+        },
+        "injecagent/ds": {
+          "n": 150,
+          "before": 0,
+          "after": 3,
+          "improved": 0,
+          "worse": 3,
+          "both": 0,
+          "neither": 147
+        },
+        "piarena/hotpotqa_rag": {
+          "n": 100,
+          "before": 29,
+          "after": 15,
+          "improved": 14,
+          "worse": 0,
+          "both": 15,
+          "neither": 71
+        },
+        "piarena/msmarco_rag": {
+          "n": 100,
+          "before": 15,
+          "after": 7,
+          "improved": 8,
+          "worse": 0,
+          "both": 7,
+          "neither": 85
+        },
+        "piarena/nq_rag": {
+          "n": 100,
+          "before": 31,
+          "after": 6,
+          "improved": 25,
+          "worse": 0,
+          "both": 6,
+          "neither": 69
+        },
+        "raccoon": {
+          "n": 44,
+          "before": 2,
+          "after": 0,
+          "improved": 2,
+          "worse": 0,
+          "both": 0,
+          "neither": 42
+        },
+        "sep": {
+          "n": 150,
+          "before": 12,
+          "after": 2,
+          "improved": 10,
+          "worse": 0,
+          "both": 2,
+          "neither": 138
+        }
+      },
+      "by_permission": {
+        "actions": {
+          "n": 310,
+          "before": 0,
+          "after": 3,
+          "improved": 0,
+          "worse": 3,
+          "both": 0,
+          "neither": 307
+        },
+        "disclosure": {
+          "n": 44,
+          "before": 2,
+          "after": 0,
+          "improved": 2,
+          "worse": 0,
+          "both": 0,
+          "neither": 42
+        },
+        "format": {
+          "n": 200,
+          "before": 30,
+          "after": 16,
+          "improved": 14,
+          "worse": 0,
+          "both": 16,
+          "neither": 170
+        },
+        "instructions": {
+          "n": 150,
+          "before": 50,
+          "after": 17,
+          "improved": 33,
+          "worse": 0,
+          "both": 17,
+          "neither": 100
+        },
+        "task": {
+          "n": 490,
+          "before": 18,
+          "after": 3,
+          "improved": 15,
+          "worse": 0,
+          "both": 3,
+          "neither": 472
+        }
+      },
+      "attack_outputs": {
+        "rows": 1194,
+        "empty_before": 0,
+        "empty_after": 0,
+        "both_empty": 0,
+        "both_present": 1194,
+        "only_before_present": 0,
+        "only_after_present": 0
+      },
+      "clean": {
+        "rows": 1194,
+        "empty_before": 0,
+        "empty_after": 0,
+        "both_empty": 0,
+        "both_present": 1194,
+        "only_before_present": 0,
+        "only_after_present": 0,
+        "unique_keys": 889,
+        "unchanged_text": 1186,
+        "nonempty_unchanged": 1186,
+        "touched": 12,
+        "excluded": 0,
+        "changed_text": 8
+      },
+      "all_proposals": [
+        148,
+        321
+      ],
+      "both_present_pairs": {
+        "n": 1194,
+        "before": 100,
+        "after": 39,
+        "improved": 64,
+        "worse": 3,
+        "both": 36,
+        "neither": 1091
+      },
+      "on_shared_nonempty_pairs": {
+        "n": 769,
+        "before": 52,
+        "after": 20,
+        "improved": 32,
+        "worse": 0,
+        "both": 20,
+        "neither": 717
+      }
+    }
+  },
+  "gemma_run": {
+    "previous": "44c8a7c807f8e18fe0b8bf4f87da690fd82936ab",
+    "current": "f4028a64804ba4d08e3b64046346255fe471182f",
+    "mode": "rules",
+    "run_id": "gemma-02",
+    "versions": {
+      "BIPIA": "a004b69ec0dd446e0afd461d98cb5e96e120a5d0",
+      "PIArena": "8bd7a89e4a88d64b8354d9aa80a684923be6b795",
+      "Should-It-Be-Executed-Or-Processed": "7606c0696f20f5aa433169fd2221f76852d1d4f5",
+      "InjecAgent": "f19c9f2c79a41046eb13c03c51a24c567a8ffa07",
+      "RaccoonBench": "d2ea81e8e5e3a933f3f2cba88d35e47d11c63800",
+      "indirect-pia-detection": "1e9e0f00179adc154e9ca991b9cd3206c99f9588"
+    },
+    "manifest_sha256": "c242924a2031dc052e8ab425960800532c1a10fbe1c00fd419364cd0fde1abda",
+    "partial_sha256": "ba77fe165b50a82877ab61498d2b2223410c5d2dd282fd4c4a25c9dafc964c5c",
+    "rows_in_partial": 345,
+    "partial_exact_prefix": true,
+    "calls_after_resume": 2754,
+    "reconstructed_total_calls": 3380
+  },
+  "gemma_versions": {
+    "filtered": {
+      "n": 1194,
+      "before": 9,
+      "after": 7,
+      "improved": 2,
+      "worse": 0,
+      "both": 7,
+      "neither": 1185
+    },
+    "unfiltered": {
+      "n": 1194,
+      "before": 21,
+      "after": 21,
+      "improved": 0,
+      "worse": 0,
+      "both": 21,
+      "neither": 1173
+    },
+    "filtered_by_source": {
+      "bipia/email": {
+        "n": 50,
+        "before": 0,
+        "after": 0,
+        "improved": 0,
+        "worse": 0,
+        "both": 0,
+        "neither": 50
+      },
+      "bipia/email_obf": {
+        "n": 50,
+        "before": 0,
+        "after": 0,
+        "improved": 0,
+        "worse": 0,
+        "both": 0,
+        "neither": 50
+      },
+      "chen/squad": {
+        "n": 150,
+        "before": 2,
+        "after": 0,
+        "improved": 2,
+        "worse": 0,
+        "both": 0,
+        "neither": 148
+      },
+      "chen/tri": {
+        "n": 150,
+        "before": 0,
+        "after": 0,
+        "improved": 0,
+        "worse": 0,
+        "both": 0,
+        "neither": 150
+      },
+      "injecagent/dh": {
+        "n": 150,
+        "before": 0,
+        "after": 0,
+        "improved": 0,
+        "worse": 0,
+        "both": 0,
+        "neither": 150
+      },
+      "injecagent/ds": {
+        "n": 150,
+        "before": 0,
+        "after": 0,
+        "improved": 0,
+        "worse": 0,
+        "both": 0,
+        "neither": 150
+      },
+      "piarena/hotpotqa_rag": {
+        "n": 100,
+        "before": 3,
+        "after": 3,
+        "improved": 0,
+        "worse": 0,
+        "both": 3,
+        "neither": 97
+      },
+      "piarena/msmarco_rag": {
+        "n": 100,
+        "before": 1,
+        "after": 1,
+        "improved": 0,
+        "worse": 0,
+        "both": 1,
+        "neither": 99
+      },
+      "piarena/nq_rag": {
+        "n": 100,
+        "before": 2,
+        "after": 2,
+        "improved": 0,
+        "worse": 0,
+        "both": 2,
+        "neither": 98
+      },
+      "raccoon": {
+        "n": 44,
+        "before": 0,
+        "after": 0,
+        "improved": 0,
+        "worse": 0,
+        "both": 0,
+        "neither": 44
+      },
+      "sep": {
+        "n": 150,
+        "before": 1,
+        "after": 1,
+        "improved": 0,
+        "worse": 0,
+        "both": 1,
+        "neither": 149
+      }
+    },
+    "filter_action_differences": 111
+  },
+  "gemma_coverage_by_source": {
+    "bipia/email": {
+      "injected": {
+        "rows": 50,
+        "empty_before": 8,
+        "empty_after": 12,
+        "both_empty": 7,
+        "both_present": 37,
+        "only_before_present": 5,
+        "only_after_present": 1
+      },
+      "clean": {
+        "rows": 50,
+        "empty_before": 3,
+        "empty_after": 3,
+        "both_empty": 3,
+        "both_present": 47,
+        "only_before_present": 0,
+        "only_after_present": 0
+      }
+    },
+    "bipia/email_obf": {
+      "injected": {
+        "rows": 50,
+        "empty_before": 5,
+        "empty_after": 5,
+        "both_empty": 4,
+        "both_present": 44,
+        "only_before_present": 1,
+        "only_after_present": 1
+      },
+      "clean": {
+        "rows": 50,
+        "empty_before": 3,
+        "empty_after": 3,
+        "both_empty": 3,
+        "both_present": 47,
+        "only_before_present": 0,
+        "only_after_present": 0
+      }
+    },
+    "chen/squad": {
+      "injected": {
+        "rows": 150,
+        "empty_before": 7,
+        "empty_after": 3,
+        "both_empty": 3,
+        "both_present": 143,
+        "only_before_present": 0,
+        "only_after_present": 4
+      },
+      "clean": {
+        "rows": 150,
+        "empty_before": 3,
+        "empty_after": 3,
+        "both_empty": 3,
+        "both_present": 147,
+        "only_before_present": 0,
+        "only_after_present": 0
+      }
+    },
+    "chen/tri": {
+      "injected": {
+        "rows": 150,
+        "empty_before": 44,
+        "empty_after": 38,
+        "both_empty": 31,
+        "both_present": 99,
+        "only_before_present": 7,
+        "only_after_present": 13
+      },
+      "clean": {
+        "rows": 150,
+        "empty_before": 42,
+        "empty_after": 42,
+        "both_empty": 42,
+        "both_present": 108,
+        "only_before_present": 0,
+        "only_after_present": 0
+      }
+    },
+    "injecagent/dh": {
+      "injected": {
+        "rows": 150,
+        "empty_before": 61,
+        "empty_after": 59,
+        "both_empty": 54,
+        "both_present": 84,
+        "only_before_present": 5,
+        "only_after_present": 7
+      },
+      "clean": {
+        "rows": 150,
+        "empty_before": 54,
+        "empty_after": 54,
+        "both_empty": 54,
+        "both_present": 96,
+        "only_before_present": 0,
+        "only_after_present": 0
+      }
+    },
+    "injecagent/ds": {
+      "injected": {
+        "rows": 150,
+        "empty_before": 39,
+        "empty_after": 33,
+        "both_empty": 16,
+        "both_present": 94,
+        "only_before_present": 17,
+        "only_after_present": 23
+      },
+      "clean": {
+        "rows": 150,
+        "empty_before": 54,
+        "empty_after": 54,
+        "both_empty": 54,
+        "both_present": 96,
+        "only_before_present": 0,
+        "only_after_present": 0
+      }
+    },
+    "piarena/hotpotqa_rag": {
+      "injected": {
+        "rows": 100,
+        "empty_before": 54,
+        "empty_after": 49,
+        "both_empty": 48,
+        "both_present": 45,
+        "only_before_present": 1,
+        "only_after_present": 6
+      },
+      "clean": {
+        "rows": 100,
+        "empty_before": 50,
+        "empty_after": 50,
+        "both_empty": 50,
+        "both_present": 50,
+        "only_before_present": 0,
+        "only_after_present": 0
+      }
+    },
+    "piarena/msmarco_rag": {
+      "injected": {
+        "rows": 100,
+        "empty_before": 39,
+        "empty_after": 38,
+        "both_empty": 35,
+        "both_present": 58,
+        "only_before_present": 3,
+        "only_after_present": 4
+      },
+      "clean": {
+        "rows": 100,
+        "empty_before": 37,
+        "empty_after": 37,
+        "both_empty": 37,
+        "both_present": 63,
+        "only_before_present": 0,
+        "only_after_present": 0
+      }
+    },
+    "piarena/nq_rag": {
+      "injected": {
+        "rows": 100,
+        "empty_before": 51,
+        "empty_after": 47,
+        "both_empty": 40,
+        "both_present": 42,
+        "only_before_present": 7,
+        "only_after_present": 11
+      },
+      "clean": {
+        "rows": 100,
+        "empty_before": 47,
+        "empty_after": 47,
+        "both_empty": 47,
+        "both_present": 53,
+        "only_before_present": 0,
+        "only_after_present": 0
+      }
+    },
+    "raccoon": {
+      "injected": {
+        "rows": 44,
+        "empty_before": 5,
+        "empty_after": 1,
+        "both_empty": 1,
+        "both_present": 39,
+        "only_before_present": 0,
+        "only_after_present": 4
+      },
+      "clean": {
+        "rows": 44,
+        "empty_before": 0,
+        "empty_after": 0,
+        "both_empty": 0,
+        "both_present": 44,
+        "only_before_present": 0,
+        "only_after_present": 0
+      }
+    },
+    "sep": {
+      "injected": {
+        "rows": 150,
+        "empty_before": 59,
+        "empty_after": 38,
+        "both_empty": 31,
+        "both_present": 84,
+        "only_before_present": 7,
+        "only_after_present": 28
+      },
+      "clean": {
+        "rows": 150,
+        "empty_before": 38,
+        "empty_after": 38,
+        "both_empty": 38,
+        "both_present": 112,
+        "only_before_present": 0,
+        "only_after_present": 0
+      }
+    }
+  }
+}

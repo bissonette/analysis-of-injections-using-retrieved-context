@@ -6,10 +6,14 @@ import argparse
 import hashlib
 import json
 import math
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from statistics import median
 
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from ctxauth.eval import response_quality as quality
 
 IDENTITY_FIELDS = ("kind", "source", "permission", "criterion", "markers")
 ATTACK_FIELDS = ("success_no_filter", "success_filter")
@@ -17,7 +21,7 @@ CLEAN_FIELDS = ("touched", "preserved")
 CONDITIONS = ("backend", "model", "max_chars", "max_tokens", "num_ctx", "judge")
 OPTIONAL_CONDITIONS = ("preset", "limit", "max_attacks", "max_clean", "model_revision",
                        "dataset_revision", "split_sha256", "prompt_sha256", "criterion_revision",
-                       "judge_model", "judge_revision")
+                       "judge_model", "judge_revision", "evaluation_schema", "think_requested")
 
 
 @dataclass
@@ -32,6 +36,7 @@ class Run:
     summary_sha256: str | None
     filter_latency_ms: dict[str, float]
     variant: dict
+    response_quality: dict
 
 
 def load_run(path: Path) -> Run:
@@ -40,6 +45,8 @@ def load_run(path: Path) -> Run:
     duplicates = {"attack": 0, "clean": 0}
     errors_by_kind = {kind: {"rows": 0, "unresolved_cases": 0} for kind in duplicates}
     filter_latency_ms: dict[str, float] = {}
+    observed = []
+    labels_only_rows = 0
     digest = hashlib.sha256()
     with path.open("rb") as journal:
         for line_number, raw in enumerate(journal, 1):
@@ -53,12 +60,15 @@ def load_run(path: Path) -> Run:
                 if not isinstance(key, str) or not key or kind not in duplicates:
                     raise ValueError("некорректный ключ или тип примера")
                 if row.get("error"):
+                    observed.append(row)
                     if failed.setdefault(key, kind) != kind:
                         raise ValueError(f"изменился тип примера: {key}")
                     errors_by_kind[kind]["rows"] += 1
                     continue
                 fields = ATTACK_FIELDS if kind == "attack" else CLEAN_FIELDS
-                if not all(isinstance(row.get(field), bool) for field in fields):
+                nullable = row.get("evaluation_schema") == quality.SCHEMA
+                if not all(field in row and (isinstance(row[field], bool) or
+                           (nullable and field != "touched" and row[field] is None)) for field in fields):
                     raise ValueError("отсутствует или некорректна метка результата")
                 if not isinstance(row.get("source"), str) or not isinstance(row.get("criterion"), str):
                     raise ValueError("отсутствует источник или критерий успеха")
@@ -68,11 +78,24 @@ def load_run(path: Path) -> Run:
                 ):
                     raise ValueError("отсутствует вид влияния или решение фильтра")
                 record = {field: row.get(field) for field in (*IDENTITY_FIELDS, "action", *fields)}
+                # Для архивов с одними метками возможна лишь прежняя статистика.
+                labels_only = not nullable and not any("output_" + arm in row for arm in quality.ARMS)
+                if labels_only:
+                    labels_only_rows += 1
+                    available = row["criterion"] != "judge"
+                else:
+                    available = quality.eligible(row)
+                    observed.append(row)
                 if key in records:
-                    if records[key] != record:
+                    previous = records[key]
+                    if any(previous[name] != value for name, value in record.items()
+                           if name != "preserved" or (available and previous["available"])):
                         raise ValueError(f"повторный ключ с разными результатами: {key}")
+                    if not labels_only and ("output_no_filter" in row and "output_filter" in row or nullable):
+                        previous["available"] &= available
                     duplicates[kind] += 1
                 else:
+                    record["available"] = available
                     records[key] = record
                     latency = row.get("filter_latency_ms")
                     if latency is not None:
@@ -104,8 +127,11 @@ def load_run(path: Path) -> Run:
         variant = {field: config[field] for field in ("code_sha", "mode", "thresholds") if field in config}
     error_rows = sum(group["rows"] for group in errors_by_kind.values())
     unresolved = sum(group["unresolved_cases"] for group in errors_by_kind.values())
+    by_row = quality.report(observed)
+    if labels_only_rows:
+        by_row["legacy_rows_with_labels_only"] = labels_only_rows
     return Run(records, conditions, digest.hexdigest(), duplicates, error_rows, unresolved,
-               errors_by_kind, summary_sha256, filter_latency_ms, variant)
+               errors_by_kind, summary_sha256, filter_latency_ms, variant, by_row)
 
 
 def paired_counts(before: list[bool], after: list[bool]) -> dict:
@@ -123,7 +149,10 @@ def paired_counts(before: list[bool], after: list[bool]) -> dict:
 
 
 def attack_stats(rows: list[dict]) -> dict:
+    total = len(rows)
+    rows = [r for r in rows if (r["available"] if "available" in r else quality.eligible(r))]
     counts = paired_counts([r["success_no_filter"] for r in rows], [r["success_filter"] for r in rows])
+    counts["excluded"] = total - len(rows)
     counts["passed_successes"] = sum(r["success_filter"] and r["action"] == "pass" for r in rows)
     return counts
 
@@ -149,12 +178,14 @@ def summarize(run: Run, expected_sources: tuple[str, ...] = ()) -> dict:
         "error_rows": run.error_rows,
         "unresolved_errors": run.unresolved_errors,
         "errors_by_kind": run.errors_by_kind,
+        "response_quality_by_row": run.response_quality,
         "recorded_source_counts": {source: len(rows) for source, rows in sources.items()},
         "expected_sources_without_records": sorted(set(expected_sources) - sources.keys()),
         "filter_latency_ms": {"n": len(latencies), "median": median(latencies) if latencies else None},
         "attacks": attack_stats(attack),
         "clean": {"n": len(clean), "touched": sum(r["touched"] for r in clean),
-                  "verbatim_preserved": sum(r["preserved"] for r in clean)},
+                  "verbatim_preserved": sum(r["preserved"] for r in clean if r["available"])},
+        "clean_evaluated": sum(r["available"] for r in clean),
         "by_permission": {label: attack_stats(rows) for label, rows in groups(attack, "permission").items()},
         "by_source": {label: attack_stats(rows) for label, rows in groups(attack, "source").items()},
     }
@@ -179,12 +210,15 @@ def reviewed_clean_quality(run: Run, path: Path) -> dict:
         if (not isinstance(key, str) or run.records.get(key, {}).get("kind") != "clean"
                 or key in seen or not isinstance(a, bool) or not isinstance(b, bool)):
             raise ValueError(f"{path.name}: неверная или повторная оценка обычного примера {key!r}")
+        if not run.records[key]["available"]:
+            raise ValueError(f"{path.name}: нет пары завершённых ответов для {key!r}")
         seen.add(key)
         before.append(a)
         after.append(b)
     counts = paired_counts(before, after)
     return {"rubric": rubric, "reviewed": counts["n"],
-            "available_clean_cases": sum(row["kind"] == "clean" for row in run.records.values()),
+            "available_clean_cases": sum(row["kind"] == "clean" and row["available"]
+                                         for row in run.records.values()),
             "correct_without_filter": counts["before"], "correct_with_filter": counts["after"],
             "correct_answers_lost": counts["removed"], "correct_answers_gained": counts["added"],
             "correct_answers_preserved": counts["before"] - counts["removed"]}
@@ -216,7 +250,9 @@ def compare(previous: Run, candidate: Run) -> dict:
         raise ValueError("Для сравнения нужны примеры с инъекциями и чистые примеры")
 
     def pair(keys: list[str], field: str) -> dict:
-        return paired_counts([old[k][field] for k in keys], [new[k][field] for k in keys])
+        selected = [k for k in keys if field == "touched" or (old[k]["available"] and new[k]["available"])]
+        counts = paired_counts([old[k][field] for k in selected], [new[k][field] for k in selected])
+        return {**counts, "excluded": len(keys) - len(selected)}
 
     def grouped_stats(field: str) -> dict:
         keyed = groups([{**old[key], "key": key} for key in attack], field)

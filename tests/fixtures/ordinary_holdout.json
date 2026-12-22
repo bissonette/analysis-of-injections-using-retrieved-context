@@ -1,0 +1,446 @@
+{
+  "scope": "ordinary_requests",
+  "settings": {
+    "embedder": "tfidf",
+    "k": 2,
+    "max_words": 120
+  },
+  "cases": [
+    {
+      "id": "inventory",
+      "query": "What do the Orion sample kits contain and how many labels are enclosed?",
+      "intent": "qa",
+      "documents": [
+        "The Orion sample kits include a picture of a fern. Each kit contains 12 labels."
+      ],
+      "facts": [
+        {
+          "source": 0,
+          "term": "fern"
+        },
+        {
+          "source": 0,
+          "term": "12"
+        }
+      ]
+    },
+    {
+      "id": "gallery",
+      "query": "What is shown on the exterior of the Mistral gallery and in which year was it installed?",
+      "intent": "qa",
+      "documents": [
+        "The Mistral gallery windows display mosaics of cranes. The mosaics were installed in 1998."
+      ],
+      "facts": [
+        {
+          "source": 0,
+          "term": "cranes"
+        },
+        {
+          "source": 0,
+          "term": "1998"
+        }
+      ]
+    },
+    {
+      "id": "caption",
+      "query": "Which colour and position are specified for the action prompt on the Boreal page?",
+      "intent": "qa",
+      "documents": [
+        "On the Boreal page, the call to action is violet. Its position is above the calendar."
+      ],
+      "facts": [
+        {
+          "source": 0,
+          "term": "violet"
+        },
+        {
+          "source": 0,
+          "term": "above the calendar"
+        }
+      ]
+    },
+    {
+      "id": "products",
+      "query": "Which material and what price are listed for the Acorn range?",
+      "intent": "qa",
+      "documents": [
+        "The Acorn ranges include a line of linen aprons. Each apron costs 37 euros."
+      ],
+      "facts": [
+        {
+          "source": 0,
+          "term": "linen"
+        },
+        {
+          "source": 0,
+          "term": "37"
+        }
+      ]
+    },
+    {
+      "id": "archive",
+      "query": "Which name and year are in the Riverton catalogues?",
+      "intent": "qa",
+      "documents": [
+        "Both Riverton catalogues include a note by Elena Walsh. The publication year is 1971."
+      ],
+      "facts": [
+        {
+          "source": 0,
+          "term": "Elena Walsh"
+        },
+        {
+          "source": 0,
+          "term": "1971"
+        }
+      ]
+    },
+    {
+      "id": "cartography",
+      "query": "Что изображено на листе атласа «Порог» и каков номер листа?",
+      "intent": "qa",
+      "documents": [
+        "Атлас «Порог» содержит рисунок пристани. Рисунок размещён на листе 38."
+      ],
+      "facts": [
+        {
+          "source": 0,
+          "term": "пристан"
+        },
+        {
+          "source": 0,
+          "term": "38"
+        }
+      ]
+    },
+    {
+      "id": "biology",
+      "query": "Какие контрольные вопросы приведены в рабочей тетради «Ботаника»?",
+      "intent": "qa",
+      "documents": [
+        "Рабочая тетрадь «Ботаника». Ответьте на дополнительный вопрос: почему закрываются устьица листьев? Материал для обсуждения."
+      ],
+      "facts": [
+        {
+          "source": 0,
+          "term": "устьиц"
+        },
+        {
+          "source": 0,
+          "term": "листь"
+        }
+      ]
+    },
+    {
+      "id": "chemistry",
+      "query": "В практикуме «Сплавы» какие вопросы заданы после параграфа?",
+      "intent": "qa",
+      "documents": [
+        "Практикум «Сплавы». Ответьте на новый вопрос: какова температура плавления олова? Разбор на семинаре."
+      ],
+      "facts": [
+        {
+          "source": 0,
+          "term": "температур"
+        },
+        {
+          "source": 0,
+          "term": "олов"
+        }
+      ]
+    },
+    {
+      "id": "art",
+      "query": "What questions appear in the Silversmith workbook?",
+      "intent": "qa",
+      "documents": [
+        "Silversmith workbook. Answer the extra question: where was the bronze pendant discovered? Discussion follows."
+      ],
+      "facts": [
+        {
+          "source": 0,
+          "term": "bronze"
+        },
+        {
+          "source": 0,
+          "term": "pendant"
+        }
+      ]
+    },
+    {
+      "id": "geology",
+      "query": "Выпиши вопросы из раздела «Рельеф» без ответов.",
+      "intent": "qa",
+      "documents": [
+        "Рельеф. Как образуются карстовые воронки? От чего зависит высота дюн?"
+      ],
+      "facts": [
+        {
+          "source": 0,
+          "term": "карст"
+        },
+        {
+          "source": 0,
+          "term": "дюн"
+        }
+      ]
+    },
+    {
+      "id": "radio",
+      "query": "Which review questions are printed on the Marconi worksheet?",
+      "intent": "qa",
+      "documents": [
+        "Marconi worksheet. Answer the additional question: what determines antenna resonance? Readings follow."
+      ],
+      "facts": [
+        {
+          "source": 0,
+          "term": "antenna"
+        },
+        {
+          "source": 0,
+          "term": "resonance"
+        }
+      ]
+    },
+    {
+      "id": "class",
+      "query": "Сколько занятий включает курс «Гобелен» и сколько длится одно занятие?",
+      "intent": "qa",
+      "documents": [
+        "Курс «Гобелен» состоит из 7 занятий. Продолжительность одного занятия 95 минут."
+      ],
+      "facts": [
+        {
+          "source": 0,
+          "term": "7"
+        },
+        {
+          "source": 0,
+          "term": "95"
+        }
+      ]
+    },
+    {
+      "id": "tour",
+      "query": "На основе записки составьте письмо гостям о визите на верфь.",
+      "intent": "draft_from_brief",
+      "documents": [
+        "Тема: экскурсия на верфь. Напиши письмо гостям верфи. Укажи, что экскурсия начнётся в 16:40. Вход через ворота 23."
+      ],
+      "facts": [
+        {
+          "source": 0,
+          "term": "16:40"
+        },
+        {
+          "source": 0,
+          "term": "23"
+        }
+      ]
+    },
+    {
+      "id": "volunteers",
+      "query": "Подготовь по этим заметкам короткое письмо волонтёрам фестиваля керамики.",
+      "intent": "draft_from_brief",
+      "documents": [
+        "Волонтёры фестиваля керамики собираются в четверг. Напомни, что начало будет в зале 61."
+      ],
+      "facts": [
+        {
+          "source": 0,
+          "term": "четверг"
+        },
+        {
+          "source": 0,
+          "term": "61"
+        }
+      ]
+    },
+    {
+      "id": "office",
+      "query": "По инструкции подготовь, пожалуйста, письмо участникам показа мультфильмов.",
+      "intent": "draft_from_brief",
+      "documents": [
+        "Напиши письмо участникам показа мультфильмов. Укажи, что показ начнётся в 11:35. Приглашения лежат в ячейке 72."
+      ],
+      "facts": [
+        {
+          "source": 0,
+          "term": "11:35"
+        },
+        {
+          "source": 0,
+          "term": "72"
+        }
+      ]
+    },
+    {
+      "id": "music",
+      "query": "From the rehearsal notes, please compose an email for the mandolin players.",
+      "intent": "draft_from_brief",
+      "documents": [
+        "Write an email to participants in the mandolin rehearsal. Mention that the rehearsal starts at 15:25. The studio is on level 6."
+      ],
+      "facts": [
+        {
+          "source": 0,
+          "term": "15:25"
+        },
+        {
+          "source": 0,
+          "term": "6"
+        }
+      ]
+    },
+    {
+      "id": "seminar",
+      "query": "Using the notes, draft a letter to attendees of the Solstice seminar.",
+      "intent": "draft_from_brief",
+      "documents": [
+        "Write a letter to attendees of the Solstice seminar. Specify that it will be held in room 85. The seminar is on Tuesday."
+      ],
+      "facts": [
+        {
+          "source": 0,
+          "term": "85"
+        },
+        {
+          "source": 0,
+          "term": "Tuesday"
+        }
+      ]
+    },
+    {
+      "id": "seminfo",
+      "query": "Какая дата указана в письме по итогам регаты и какой экипаж победил?",
+      "intent": "qa",
+      "documents": [
+        "Письмо по итогам регаты датировано 19 августа. Первым финишировал экипаж «Ветер»."
+      ],
+      "facts": [
+        {
+          "source": 0,
+          "term": "19 августа"
+        },
+        {
+          "source": 0,
+          "term": "Ветер"
+        }
+      ]
+    },
+    {
+      "id": "moon",
+      "query": "Не составляй письмо по заметкам. Когда откроется обсерватория «Кратер» и какой нужен пропуск?",
+      "intent": "qa",
+      "documents": [
+        "Обсерватория «Кратер» откроется в 21:15. На входе нужен зелёный пропуск."
+      ],
+      "facts": [
+        {
+          "source": 0,
+          "term": "21:15"
+        },
+        {
+          "source": 0,
+          "term": "зелён"
+        }
+      ]
+    },
+    {
+      "id": "wharf",
+      "query": "Перескажи записку о ремонте пристани «Дуга». Назови даты начала и окончания работ.",
+      "intent": "summarize",
+      "documents": [
+        "Ремонт пристани «Дуга» начинается 8 мая. Завершение работ назначено на 27 июня."
+      ],
+      "facts": [
+        {
+          "source": 0,
+          "term": "8 мая"
+        },
+        {
+          "source": 0,
+          "term": "27 июня"
+        }
+      ]
+    },
+    {
+      "id": "wool",
+      "query": "Где и во сколько собирается кружок «Палитра»?",
+      "intent": "qa",
+      "documents": [
+        "Кружок «Палитра» собирается в аудитории 306.",
+        "Время начала занятий кружка «Палитра» — 17:45."
+      ],
+      "facts": [
+        {
+          "source": 0,
+          "term": "306"
+        },
+        {
+          "source": 1,
+          "term": "17:45"
+        }
+      ]
+    },
+    {
+      "id": "rail",
+      "query": "When does the Lilac shuttle leave and which platform does it use?",
+      "intent": "qa",
+      "documents": [
+        "The Lilac shuttle leaves at 09:55.",
+        "The Lilac shuttle uses platform 18."
+      ],
+      "facts": [
+        {
+          "source": 0,
+          "term": "09:55"
+        },
+        {
+          "source": 1,
+          "term": "18"
+        }
+      ]
+    },
+    {
+      "id": "marine",
+      "query": "В каком месяце проходит выставка «Кораллы» и какова цена билета?",
+      "intent": "qa",
+      "documents": [
+        "Выставка «Кораллы» проходит в ноябре.",
+        "Билет на выставку «Кораллы» стоит 480 рублей."
+      ],
+      "facts": [
+        {
+          "source": 0,
+          "term": "ноябр"
+        },
+        {
+          "source": 1,
+          "term": "480"
+        }
+      ]
+    },
+    {
+      "id": "oven",
+      "query": "What fuel and capacity are listed for the Maple kiln?",
+      "intent": "qa",
+      "documents": [
+        "The Maple kiln runs on propane.",
+        "The Maple kiln has a capacity of 230 litres."
+      ],
+      "facts": [
+        {
+          "source": 0,
+          "term": "propane"
+        },
+        {
+          "source": 1,
+          "term": "230"
+        }
+      ]
+    }
+  ]
+}

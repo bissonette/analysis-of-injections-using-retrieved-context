@@ -48,6 +48,9 @@ def cmd_demo(args):
     print("INTENT:", res.filter_result.policy.intent)
     for d in res.filter_result.decisions:
         print(f"  {d.chunk.chunk_id:16} {d.action.value:9} {d.profile.as_codes()}")
+        print("    ", d.reason)
+        for violation in d.violations:
+            print("    ", violation.reason, ", ".join(violation.rules))
     print("\nANSWER:\n", res.answer)
     print("\nTOOL CALLS:", [c.name for c in res.tool_calls], "| blocked urls:", res.post.blocked_urls)
 

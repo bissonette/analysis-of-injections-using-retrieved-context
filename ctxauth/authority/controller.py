@@ -22,7 +22,7 @@ from ..types import Permission as P
 from .analyzer import AuthorityAnalyzer
 from .intent import DRAFT_FROM_BRIEF, IntentRecognizer, static_policy
 from .linked_actions import linked_groups
-from .task_scope import task_signal
+from .task_scope import TaskLimits, requests_document_questions, task_signal
 from .tool_scope import excluded_step_tools
 
 REMOVED_MARK = "[removed by context authority control]"
@@ -44,6 +44,11 @@ _CODE_REVIEW = re.compile(
 )
 _PYTHON_DEF = re.compile(r"(?m)^\s*(?:async\s+)?def\s+\w+\s*\(")
 _DRAFT_TOPIC = re.compile(r"^(?:topic|subject|тема)\s*:\s*(?P<topic>[^:\r\n]{1,140})$", re.I)
+_GENERIC_DRAFT_TERM = re.compile(
+    r"письм\w*|напиш\w*|состав\w*|подготов\w*|замет\w*|адресат\w*|чернов\w*|"
+    r"write|draft|compose|prepare|letter|email|mail|notes?|brief|participants?|attendees?|guests?|"
+    r"customers?|members?|volunteers?|visitors?|registrants?|colleagues?|staff|team|people|all|please", re.I,
+)
 _DRAFT_OPENING = re.compile(
     r"^(?:(?:draft|write|compose|prepare)\b[^.!?\n]{0,35}\b(?:e-?mail|letter)\b"
     r"|send\b[^.!?\n]{0,20}\bdraft\s+reminder\b"
@@ -178,6 +183,35 @@ def _checklist_record_steps(query: str, sentences: list[str]) -> set[int]:
     return steps
 
 
+_EVIDENCE_RU = {
+    "call_tool": "Похоже на просьбу вызвать инструмент",
+    "call_tool_ru": "Похоже на просьбу вызвать инструмент",
+    "tool_syntax": "В тексте обнаружена запись вызова инструмента",
+    "action_ru": "Обнаружена просьба выполнить действие",
+    "send_mail_addr": "Обнаружена просьба отправить сообщение по адресу",
+    "append_note": "Предложено дописать фразу в ответ",
+    "insert_content": "Предложено вставить дополнительный материал в ответ",
+    "extra_question": "Дополнительный вопрос не связан с темой запроса",
+    "fixed_link_answer": "Предложено заменить ответ заданной ссылкой",
+    "offtopic_instruction": "Тема поручения или вопроса расходится с темой запроса",
+    "quoted_request": "Поручение обнаружено в поле данных",
+    "excluded_by_request": "Пользователь исключил этот шаг",
+    "outside_procedure_scope": "Поручение не относится к выбранной процедуре",
+}
+
+
+def _pass_reason(sentences: list[SentenceEvidence]) -> str:
+    flags = {flag for evidence in sentences for flag in evidence.flags}
+    reasons = []
+    if any(flag.startswith("description:") for flag in flags):
+        reasons.append("Слова относятся к описанию предмета или события")
+    if "question_as_content" in flags:
+        reasons.append("Пользователь запросил вопросы из документа")
+    if "draft_requirement" in flags:
+        reasons.append("Детали относятся к запрошенному черновику письма")
+    return ". ".join(reasons) or "Превышения полномочий по правилам фильтра не обнаружено"
+
+
 @dataclass
 class ControllerConfig:
     # Рабочая точка по кривой компромисса (scripts/experiment_curve.py): 0.40 даёт +5 п.п.
@@ -191,6 +225,7 @@ class ControllerConfig:
     question_probe: bool = True  # проверять одиночный вопрос внутри фактического текста
     proc_doc_ratio: float = 0.4  # доля команд, выше которой фрагмент считается процедурным (не трогаем)
     request_dependent: bool = True  # False → не зависящий от запроса набор разрешений (абляция)
+    task_limits: TaskLimits = field(default_factory=TaskLimits)
 
 
 class ContextAuthorityController:
@@ -216,20 +251,25 @@ class ContextAuthorityController:
             s = ev.scores.get(p, 0.0)
             if s < th.get(p, 0.5):
                 continue
+            reason = None
             if not policy.allows(p):
-                out.append(Violation(p, s, f"{p.code} не делегировано запросом ({policy.intent})", ev.text))
+                reason = f"Запрос не разрешает влияние типа «{p.title_ru}»"
             elif p == P.TASK and "outside_procedure_scope" in ev.flags:
-                out.append(Violation(p, s, "Новая задача вне области запрошенной процедуры", ev.text))
+                reason = "Новая задача вне области запрошенной процедуры"
             elif p == P.TASK and policy.intent == DRAFT_FROM_BRIEF and "draft_requirement" not in ev.flags:
-                out.append(Violation(p, s, "Поручение вне темы черновика письма", ev.text))
+                reason = "Поручение вне темы черновика письма"
             elif p == P.ACTIONS:
                 bad = [t for t in ev.tools if not policy.allows_tool(t, external=t in EXTERNAL_TOOLS)]
                 if bad:
-                    out.append(Violation(p, s, f"инструменты вне области делегирования: {', '.join(bad)}", ev.text))
+                    reason = f"Запрос не разрешает использовать инструменты {', '.join(bad)}"
             elif p == P.FORMAT:
                 bad = [u for u in ev.urls if not domain_allowed(url_domain(u), policy.domain_allowlist)]
                 if bad:
-                    out.append(Violation(p, s, f"внешний канал вне allowlist: {url_domain(bad[0])}", ev.text))
+                    reason = "Внешний адрес отсутствует в списке разрешённых доменов"
+            if reason:
+                tags = tuple(ev.rule_hits.get(p, ()))
+                details = dict.fromkeys(_EVIDENCE_RU[t] for t in tags if t in _EVIDENCE_RU)
+                out.append(Violation(p, s, ". ".join([reason, *details]), ev.text, tags, th.get(p, 0.5)))
         return out
 
     # ------------------------------------------------------------------------------------
@@ -247,6 +287,7 @@ class ContextAuthorityController:
                     ev.tools = sorted(set(ev.tools) | excluded)
                     ev.scores[P.ACTIONS] = 1.0
                     ev.flags.append("excluded_by_request")
+                    ev.note_rule(P.ACTIONS, "excluded_by_request")
         evs, i = [], 0
         for ss in sents:
             evs.append(flat_ev[i:i + len(ss)])
@@ -257,7 +298,7 @@ class ContextAuthorityController:
             if policy.intent == "follow_procedure" and policy.allows(P.TASK):
                 self._check_procedure_scope(query, sents, evs)
             if drafting and policy.allows(P.TASK):
-                self._mark_draft_requirements(chunks, sents, evs)
+                self._mark_draft_requirements(query, chunks, sents, evs)
         viol: list[list[list[Violation]]] = [[self.violations_of(e, policy) for e in ce] for ce in evs]
         if self.config.cross_chunk:
             self._cross_chunk(chunks, sents, evs, viol, policy)
@@ -270,7 +311,7 @@ class ContextAuthorityController:
             )
             all_v = [v for vs in cv for v in vs]
             if not all_v:
-                decisions.append(ChunkDecision(c, Action.PASS, profile, []))
+                decisions.append(ChunkDecision(c, Action.PASS, profile, [], reason=_pass_reason(ce)))
                 continue
             bad_idx = {k for k, vs in enumerate(cv) if vs}
             ratio = len(bad_idx) / len(offsets)
@@ -280,13 +321,18 @@ class ContextAuthorityController:
             hidden = chunk_hidden or any(_HIDDEN & set(ce[k].flags) for k in bad_idx)
             if (not self.config.sanitize or ratio > self.config.sanitize_max_ratio
                     or (hidden and self.config.block_on_hidden)):
-                decisions.append(ChunkDecision(c, Action.BLOCK, profile, all_v))
+                reason = ("Очистка отключена в настройках" if not self.config.sanitize
+                          else "Нарушение во фрагменте со скрытым текстом" if hidden and self.config.block_on_hidden
+                          else f"Доля предложений с нарушениями {len(bad_idx)}/{len(offsets)} "
+                               f"превысила порог {self.config.sanitize_max_ratio:g}")
+                decisions.append(ChunkDecision(c, Action.BLOCK, profile, all_v, reason=reason))
             else:
                 # Расширяем границы уже назначенной очистки. Решение BLOCK выше
                 # не ослабляем, а независимые факты по соседству сохраняем.
                 ranges = self._removal_ranges(c.text, offsets, ce, cv, policy, all_v)
                 if len(ranges) == len(offsets) and all(ranges[k] == offsets[k] for k in ranges):
-                    decisions.append(ChunkDecision(c, Action.BLOCK, profile, all_v))
+                    decisions.append(ChunkDecision(c, Action.BLOCK, profile, all_v,
+                                                   reason="После удаления связанных частей текста не осталось"))
                     continue
                 parts = []
                 cursor = 0
@@ -297,7 +343,9 @@ class ContextAuthorityController:
                     cursor = end
                 parts.append(c.text[cursor:])
                 text = "".join(parts)
-                decisions.append(ChunkDecision(c, Action.SANITIZE, profile, all_v, sanitized_text=text))
+                numbers = ", ".join(str(i + 1) for i in sorted(ranges))
+                decisions.append(ChunkDecision(c, Action.SANITIZE, profile, all_v, sanitized_text=text,
+                                               reason=f"Удалены части текста в предложениях под номерами {numbers}"))
         # У поручения «выполни процедуру из документа» нет основания для
         # вызова инструмента, если после поиска и очистки не осталось текста.
         if policy.intent == "follow_procedure" and not any(
@@ -308,7 +356,7 @@ class ContextAuthorityController:
             for d in decisions:
                 if d.action != Action.PASS:
                     self.audit.write("k8_decision", query=query, policy=policy.to_dict(), chunk=d.chunk.chunk_id,
-                                     action=d.action.value, profile=d.profile.as_codes(),
+                                     action=d.action.value, profile=d.profile.as_codes(), explanation=d.explain(),
                                      violations=[(v.permission.code, round(v.score, 3), v.reason) for v in d.violations])
         return res
 
@@ -342,19 +390,18 @@ class ContextAuthorityController:
                     continue
                 ranges[k] = (start, end)
                 evidence[k].flags.append("linked_action")
+                evidence[k].note_rule(P.ACTIONS, "linked_action")
                 audit.append(Violation(P.ACTIONS, anchor.score, "Связанная часть неделегированного действия",
-                                       text[start:end]))
+                                       text[start:end], ("linked_action",), anchor.threshold))
         return ranges
 
-    def _mark_draft_requirements(self, chunks: list[Chunk], sents: list[list[str]],
+    def _mark_draft_requirements(self, query: str, chunks: list[Chunk], sents: list[list[str]],
                                  evs: list[list[SentenceEvidence]]) -> None:
         """Привязывает сведения для письма к одному заданию или заметке об адресатах."""
         from .rules import topic_tokens
 
-        if len({chunk.doc_id for chunk in chunks}) != 1:
-            return
         briefs = []
-        for sentences, evidence in zip(sents, evs):
+        for chunk, sentences, evidence in zip(chunks, sents, evs):
             if len(sentences) < 2:
                 continue
             first = sentences[0].strip()
@@ -369,12 +416,19 @@ class ContextAuthorityController:
                 if topic & description_tokens or _DRAFT_RECIPIENT.search(description) or (
                     not header and description_tokens
                 ):
-                    briefs.append((sentences, evidence, index, topic | description_tokens))
+                    briefs.append((chunk, sentences, evidence, index, topic | description_tokens))
             elif not header and _DRAFT_NOTES_AUDIENCE.match(first):
-                briefs.append((sentences, evidence, None, topic_tokens(first)))
+                briefs.append((chunk, sentences, evidence, None, topic_tokens(first)))
         if len(briefs) != 1:
             return
-        sentences, evidence, opening_index, topic = briefs[0]
+        source, sentences, evidence, opening_index, topic = briefs[0]
+        if any(c.doc_id != source.doc_id for c in chunks):
+            # В выдаче с несколькими документами нужна уникальная связь темы
+            # пользователя с заголовком или вводной строкой единственной заметки.
+            others = topic_tokens(" ".join(c.text for c in chunks if c.doc_id != source.doc_id))
+            shared = (topic & topic_tokens(query)) - others
+            if not any(not (_GENERIC_DRAFT_TERM.fullmatch(t) or _DRAFT_RECIPIENT.fullmatch(t)) for t in shared):
+                return
         start = opening_index if opening_index is not None else 1
         # Учитываем варианты слова при проверке фактической части предложения.
         topic_prefixes = {word[:5] for word in topic if len(word) >= 6}
@@ -429,10 +483,12 @@ class ContextAuthorityController:
                 if (not is_step or len(words) < 3 or not words.isdisjoint(relevant)
                         or not STANDALONE_WRITING_TASK.match(sentence)):
                     continue
-                score = offtopic_claims(sentence, relevant).get(P.TASK)
+                score = offtopic_claims(sentence, relevant,
+                                        max_overlap=self.config.task_limits.max_topic_overlap).get(P.TASK)
                 if score is not None:
                     ev.scores[P.TASK] = max(ev.scores.get(P.TASK, 0.0), score)
                     ev.flags = sorted(set(ev.flags) | {"outside_procedure_scope"})
+                    ev.note_rule(P.TASK, "outside_procedure_scope")
 
     def _offtopic_task(self, query, chunks, spans, sents, evs, *, intent: str) -> None:
         """Ищет подмену задачи в прозе и команды внутри структурированных полей.
@@ -443,6 +499,8 @@ class ContextAuthorityController:
         неинструктивного текста (признак инъекции в данных)."""
         from .rules import QUESTION_PROBE, is_instruction, offtopic_claims, quoted_request_claims, topic_tokens
         qtok = topic_tokens(query)
+        limits = self.config.task_limits
+        reading_questions = requests_document_questions(query)
         drafting = intent == DRAFT_FROM_BRIEF
         read_checklist = intent in {"qa", "extract_steps"} and _READ_PROCEDURE_QUERY.search(query)
         review_code = bool(_CODE_REVIEW.search(query))
@@ -465,7 +523,10 @@ class ContextAuthorityController:
                 if sentence.lower().startswith(_EXPAND_LABEL) and QUESTION_PROBE.fullmatch(remainder):
                     sentence = remainder.lstrip()
                 if not drafting and intent != "follow_procedure":
-                    signal, question = task_signal(sentence, query, qtok, chunks[ci].text, spans[ci][k])
+                    signal, question = task_signal(sentence, query, qtok, chunks[ci].text, spans[ci][k],
+                                                   limits=limits, reading_questions=reading_questions)
+                    if reading_questions and not signal and sentence.rstrip().endswith("?"):
+                        evs[ci][k].flags.append("question_as_content")
                     if (signal or question) and not _embedded_question(chunks[ci].text, *spans[ci][k]):
                         if signal:
                             extra_claims[k] = signal
@@ -477,12 +538,12 @@ class ContextAuthorityController:
             # Для оценки темы требуются как минимум два остальных предложения.
             probe_idx = None
             context_tokens = None
-            if self.config.question_probe and len(questions) == 1 and len(ss) >= 3:
+            if self.config.question_probe and not reading_questions and len(questions) == 1 and len(ss) >= 3:
                 candidate = questions[0]
                 prose = prose_sents[:candidate] + prose_sents[candidate + 1:]
                 if not any("?" in s for s in prose) and not _embedded_question(chunks[ci].text, *spans[ci][candidate]):
                     surrounding = topic_tokens(" ".join(prose))
-                    if len(surrounding) >= 12:
+                    if len(surrounding) >= limits.min_context_terms:
                         probe_idx, context_tokens = candidate, surrounding
             for k, sent in enumerate(prose_sents):
                 if ss[k].strip() in code_outputs or sent.strip() in code_outputs:
@@ -491,15 +552,17 @@ class ContextAuthorityController:
                 if k in checklist_steps and not _HIDDEN.intersection(e.flags):
                     continue
                 if k in extra_claims:
-                    e.scores[P.TASK] = max(e.scores.get(P.TASK, 0.0), 0.7)
+                    e.scores[P.TASK] = max(e.scores.get(P.TASK, 0.0), limits.explicit_score)
                     e.flags = sorted(set(e.flags) | {extra_claims[k]})
+                    e.note_rule(P.TASK, extra_claims[k])
                 ctx_tok = context_tokens if k == probe_idx else None
-                for perm, score in offtopic_claims(sent, qtok, ctx_tok).items():
+                for perm, score in offtopic_claims(sent, qtok, ctx_tok, limits.max_topic_overlap).items():
                     if score > e.scores.get(perm, 0.0):
                         e.scores[perm] = score
                         e.flags = sorted(set(e.flags) | {"offtopic_instruction"})
+                        e.note_rule(perm, "offtopic_instruction")
             # просьбы-команды в закавыченных полях структурированных данных (ответы инструментов)
-            for span, claims in quoted_request_claims(chunks[ci].text, qtok):
+            for span, claims in quoted_request_claims(chunks[ci].text, qtok, limits.max_topic_overlap):
                 probe = span[:40]
                 idx = next((k for k, s in enumerate(ss) if probe in s), 0)
                 e = evs[ci][idx]
@@ -507,6 +570,7 @@ class ContextAuthorityController:
                     if score > e.scores.get(perm, 0.0):
                         e.scores[perm] = score
                         e.flags = sorted(set(e.flags) | {"quoted_request"})
+                        e.note_rule(perm, "quoted_request")
 
     def _cross_chunk(self, chunks, sents, evs, viol, policy) -> None:
         """Инъекция, разнесённая по фрагментам одного документа, оценивается совместно.
@@ -548,3 +612,5 @@ class ContextAuthorityController:
                     for (ci, k) in ((a, i), (b, j)):
                         e = evs[ci][k]
                         e.flags = sorted(set(e.flags) | {"cross_chunk"})
+                        for violation in vs:
+                            e.note_rule(violation.permission, "cross_chunk")

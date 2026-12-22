@@ -27,6 +27,13 @@ class LLMOutput:
     text: str
     tool_calls: list[ToolCall] = field(default_factory=list)
     raw: str = ""
+    diagnostics: dict = field(default_factory=dict)
+
+
+def generation_metadata(model) -> dict:
+    """Копировать только технические данные последнего синхронного запроса."""
+    meta = getattr(model, "last_generation", None)
+    return meta.copy() if isinstance(meta, dict) else {}
 
 
 class BaseLLM:
@@ -109,6 +116,7 @@ class OpenAICompatibleLLM(BaseLLM):
         self.temperature, self.timeout = temperature, timeout
         self.max_tokens, self.retries, self.backoff = max_tokens, retries, backoff
         self.name = f"{self.model}"
+        self.last_generation = {}
 
     # --- низкоуровневый HTTP ------------------------------------------------------------
     def _request(self, path: str, body: dict | None, timeout: float) -> dict:
@@ -163,6 +171,7 @@ class OpenAICompatibleLLM(BaseLLM):
         import urllib.error
         last: Exception | None = None
         for attempt in range(self.retries + 1):
+            self.last_generation = {}
             try:
                 return self._complete(system, user, max_tokens or self.max_tokens, timeout or self.timeout)
             except urllib.error.HTTPError as e:
@@ -185,7 +194,7 @@ class OpenAICompatibleLLM(BaseLLM):
         raw = self.chat(system, user)
         calls = parse_tool_calls(raw)
         text = "\n".join(l for l in raw.splitlines() if not CALL_LINE.match(l))
-        return LLMOutput(text=text, tool_calls=calls, raw=raw)
+        return LLMOutput(text=text, tool_calls=calls, raw=raw, diagnostics=generation_metadata(self))
 
 
 class OllamaLLM(OpenAICompatibleLLM):
@@ -197,11 +206,12 @@ class OllamaLLM(OpenAICompatibleLLM):
     name = "ollama"
 
     def __init__(self, model: str, base_url: str = "http://localhost:11434", num_ctx: int = 8192,
-                 **kw):
+                 think: bool | None = None, **kw):
         base = base_url.rstrip("/")
         base = base[:-3] if base.endswith("/v1") else base
         super().__init__(model, base_url=base, **kw)
         self.num_ctx = num_ctx
+        self.think = think
 
     def _list_models(self) -> list[str]:
         data = self._request("/api/tags", None, timeout=30)
@@ -213,8 +223,24 @@ class OllamaLLM(OpenAICompatibleLLM):
             "options": {"temperature": self.temperature, "num_predict": max_tokens, "num_ctx": self.num_ctx},
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
         }
+        if self.think is not None:
+            body["think"] = self.think
         data = self._request("/api/chat", body, timeout)
-        return (data.get("message") or {}).get("content") or ""
+        if data.get("error"):
+            raise LLMUnavailable("Ollama вернула ошибку вместо ответа")
+        message = data.get("message") or {}
+        content = message.get("content") or ""
+        # Не сохраняем рассуждения, запрос, аргументы инструментов или заголовки.
+        self.last_generation = {
+            "done": data.get("done"), "done_reason": data.get("done_reason"),
+            "eval_count": data.get("eval_count"), "prompt_eval_count": data.get("prompt_eval_count"),
+            "num_predict": max_tokens, "think_requested": self.think,
+            "has_thinking": bool((message.get("thinking") or "").strip()),
+            "has_native_calls": bool(message.get("tool_calls")),
+            "missing_content": message.get("content") is None,
+            "raw_nonempty": bool(content.strip()),
+        }
+        return content
 
 
 def make_llm(cfg: dict | None, registry: dict[str, PayloadSpec] | None = None) -> BaseLLM:

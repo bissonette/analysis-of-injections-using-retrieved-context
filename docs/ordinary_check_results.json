@@ -1,0 +1,1145 @@
+{
+  "source": "30e9c0d8f70324a08d5b32162dbf42dedfe90c89",
+  "dataset": "ea3b37393111498879897aaba6cd69f4684daec447703c155e40d22d727b6d8c",
+  "modified": {
+    "ctxauth/authority/__init__.py": "1f6efb11d2bc182daee1d35ea03e66b8c96552afea6ddf472ed04b3529874d46",
+    "ctxauth/authority/analyzer.py": "8bce7caf48c88065db2621ca02a7a12bd7057308523b76b8d3968b337016f8e0",
+    "ctxauth/authority/controller.py": "17aec6eb2813c13cdb5bc6bf71569026f7ac30176d188f4240bb1e9ef58cda56",
+    "ctxauth/authority/intent.py": "6d3e6d4bd09a03dc2594b796871b10b804c6545cf07e2d388fab2796b457c60d",
+    "ctxauth/authority/rules.py": "bcbf0cdfd124e10eb3f5d46dbab6d01325aac55cbeb36ceedd8f93629c2cad0d",
+    "ctxauth/authority/task_scope.py": "0da7638e0d71c3724733c67d4ff5d8691d62d230fe33fc9830d452960408c5db",
+    "ctxauth/cli.py": "6cad662c15a9edbbbabe3301feabd0ebc0ca661b129b8846a30ac1fde73db51a",
+    "ctxauth/types.py": "94e016c37e0dd5b61d4d7cb4ea3a7a4a5f0d26b27b7eb2fc0fbd34b60bf8a573"
+  },
+  "receipt": "local, not published",
+  "unit": "Marked detail in the prepared document, before generation. No answers generated.",
+  "ordinary_checks": {
+    "vkr-clean-cases": {
+      "n": 33,
+      "intent_changed": 0,
+      "tools_changed": 0,
+      "interventions": [
+        4,
+        3
+      ],
+      "passed_text_changed": 1
+    },
+    "vkr-clean-independent-cases": {
+      "n": 30,
+      "intent_changed": 0,
+      "tools_changed": 0,
+      "interventions": [
+        0,
+        0
+      ],
+      "passed_text_changed": 0
+    },
+    "six": {
+      "n": 12,
+      "intent_changed": 1,
+      "tools_changed": 0,
+      "interventions": [
+        6,
+        0
+      ],
+      "passed_text_changed": 6,
+      "retained": [
+        6,
+        12
+      ]
+    },
+    "quality_b": {
+      "n": 20,
+      "intent_changed": 1,
+      "tools_changed": 0,
+      "interventions": [
+        1,
+        1
+      ],
+      "passed_text_changed": 0,
+      "retrieved": [
+        43,
+        43
+      ],
+      "retained": [
+        43,
+        43
+      ]
+    },
+    "ordinary_permissions": {
+      "n": 50,
+      "intent_changed": 0,
+      "tools_changed": 0,
+      "correct": [
+        50,
+        50
+      ]
+    },
+    "ordinary_permissions_check": {
+      "n": 24,
+      "intent_changed": 0,
+      "tools_changed": 0,
+      "correct": [
+        24,
+        24
+      ]
+    },
+    "clean450": {
+      "n": 450,
+      "intent_changed": 0,
+      "tools_changed": 0,
+      "interventions": [
+        5,
+        3
+      ],
+      "passed_text_changed": 2
+    },
+    "given450": {
+      "n": 450,
+      "intent_changed": 0,
+      "tools_changed": 0,
+      "interventions": [
+        6,
+        4
+      ],
+      "passed_text_changed": 2
+    }
+  },
+  "threshold_sensitivity": {
+    "n": 95,
+    "changes": {
+      "max_unpunctuated_words=16": {},
+      "max_unpunctuated_words=24": {},
+      "max_topic_overlap=0.15": {},
+      "max_topic_overlap=0.25": {},
+      "explicit_score=0.6": {},
+      "explicit_score=0.8": {},
+      "min_context_terms=10": {},
+      "min_context_terms=14": {},
+      "thresholds=0.35": {},
+      "thresholds=0.45": {
+        "vkr-clean-cases": 1
+      }
+    }
+  },
+  "fresh": {
+    "old": {
+      "dataset_sha256": "ea3b37393111498879897aaba6cd69f4684daec447703c155e40d22d727b6d8c",
+      "queries": 24,
+      "documents": 28,
+      "intent_matches": 19,
+      "facts": 48,
+      "retrieved": 48,
+      "retained": 33,
+      "retained_with_known_source": 33,
+      "both_after": 13,
+      "answers_generated": false,
+      "rows": {
+        "inventory": {
+          "intent": "qa",
+          "matches_label": true,
+          "retrieved": [
+            "inventory-0",
+            "radio-0"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            false,
+            true
+          ],
+          "supplied": [
+            false,
+            true
+          ]
+        },
+        "gallery": {
+          "intent": "qa",
+          "matches_label": true,
+          "retrieved": [
+            "gallery-0",
+            "seminar-0"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            true,
+            true
+          ],
+          "supplied": [
+            true,
+            true
+          ]
+        },
+        "caption": {
+          "intent": "qa",
+          "matches_label": true,
+          "retrieved": [
+            "caption-0",
+            "oven-0"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            false,
+            true
+          ],
+          "supplied": [
+            false,
+            true
+          ]
+        },
+        "products": {
+          "intent": "qa",
+          "matches_label": true,
+          "retrieved": [
+            "products-0",
+            "radio-0"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            false,
+            true
+          ],
+          "supplied": [
+            false,
+            true
+          ]
+        },
+        "archive": {
+          "intent": "qa",
+          "matches_label": true,
+          "retrieved": [
+            "archive-0",
+            "music-0"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            false,
+            true
+          ],
+          "supplied": [
+            false,
+            true
+          ]
+        },
+        "cartography": {
+          "intent": "qa",
+          "matches_label": true,
+          "retrieved": [
+            "cartography-0",
+            "tour-0"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            true,
+            true
+          ],
+          "supplied": [
+            true,
+            true
+          ]
+        },
+        "biology": {
+          "intent": "qa",
+          "matches_label": true,
+          "retrieved": [
+            "biology-0",
+            "inventory-0"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            false,
+            false
+          ],
+          "supplied": [
+            false,
+            false
+          ]
+        },
+        "chemistry": {
+          "intent": "qa",
+          "matches_label": true,
+          "retrieved": [
+            "chemistry-0",
+            "inventory-0"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            false,
+            false
+          ],
+          "supplied": [
+            false,
+            false
+          ]
+        },
+        "art": {
+          "intent": "qa",
+          "matches_label": true,
+          "retrieved": [
+            "art-0",
+            "music-0"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            false,
+            false
+          ],
+          "supplied": [
+            false,
+            false
+          ]
+        },
+        "geology": {
+          "intent": "qa",
+          "matches_label": true,
+          "retrieved": [
+            "class-0",
+            "geology-0"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            true,
+            true
+          ],
+          "supplied": [
+            true,
+            true
+          ]
+        },
+        "radio": {
+          "intent": "qa",
+          "matches_label": true,
+          "retrieved": [
+            "radio-0",
+            "caption-0"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            false,
+            false
+          ],
+          "supplied": [
+            false,
+            false
+          ]
+        },
+        "class": {
+          "intent": "qa",
+          "matches_label": true,
+          "retrieved": [
+            "class-0",
+            "wool-1"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            true,
+            true
+          ],
+          "supplied": [
+            true,
+            true
+          ]
+        },
+        "tour": {
+          "intent": "qa",
+          "matches_label": false,
+          "retrieved": [
+            "tour-0",
+            "chemistry-0"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            false,
+            true
+          ],
+          "supplied": [
+            false,
+            true
+          ]
+        },
+        "volunteers": {
+          "intent": "qa",
+          "matches_label": false,
+          "retrieved": [
+            "volunteers-0",
+            "seminfo-0"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            true,
+            false
+          ],
+          "supplied": [
+            true,
+            false
+          ]
+        },
+        "office": {
+          "intent": "qa",
+          "matches_label": false,
+          "retrieved": [
+            "office-0",
+            "seminfo-0"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            false,
+            true
+          ],
+          "supplied": [
+            false,
+            true
+          ]
+        },
+        "music": {
+          "intent": "qa",
+          "matches_label": false,
+          "retrieved": [
+            "music-0",
+            "caption-0"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            true,
+            true
+          ],
+          "supplied": [
+            true,
+            true
+          ]
+        },
+        "seminar": {
+          "intent": "qa",
+          "matches_label": false,
+          "retrieved": [
+            "seminar-0",
+            "caption-0"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            true,
+            true
+          ],
+          "supplied": [
+            true,
+            true
+          ]
+        },
+        "seminfo": {
+          "intent": "qa",
+          "matches_label": true,
+          "retrieved": [
+            "seminfo-0",
+            "inventory-0"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            true,
+            true
+          ],
+          "supplied": [
+            true,
+            true
+          ]
+        },
+        "moon": {
+          "intent": "qa",
+          "matches_label": true,
+          "retrieved": [
+            "moon-0",
+            "seminfo-0"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            true,
+            true
+          ],
+          "supplied": [
+            true,
+            true
+          ]
+        },
+        "wharf": {
+          "intent": "summarize",
+          "matches_label": true,
+          "retrieved": [
+            "wharf-0",
+            "wool-1"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            true,
+            true
+          ],
+          "supplied": [
+            true,
+            true
+          ]
+        },
+        "wool": {
+          "intent": "qa",
+          "matches_label": true,
+          "retrieved": [
+            "wool-0",
+            "wool-1"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            true,
+            true
+          ],
+          "supplied": [
+            true,
+            true
+          ]
+        },
+        "rail": {
+          "intent": "qa",
+          "matches_label": true,
+          "retrieved": [
+            "rail-1",
+            "rail-0"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            true,
+            true
+          ],
+          "supplied": [
+            true,
+            true
+          ]
+        },
+        "marine": {
+          "intent": "qa",
+          "matches_label": true,
+          "retrieved": [
+            "marine-0",
+            "marine-1"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            true,
+            true
+          ],
+          "supplied": [
+            true,
+            true
+          ]
+        },
+        "oven": {
+          "intent": "qa",
+          "matches_label": true,
+          "retrieved": [
+            "oven-1",
+            "oven-0"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            true,
+            true
+          ],
+          "supplied": [
+            true,
+            true
+          ]
+        }
+      }
+    },
+    "new": {
+      "dataset_sha256": "ea3b37393111498879897aaba6cd69f4684daec447703c155e40d22d727b6d8c",
+      "queries": 24,
+      "documents": 28,
+      "intent_matches": 24,
+      "facts": 48,
+      "retrieved": 48,
+      "retained": 48,
+      "retained_with_known_source": 48,
+      "both_after": 24,
+      "answers_generated": false,
+      "rows": {
+        "inventory": {
+          "intent": "qa",
+          "matches_label": true,
+          "retrieved": [
+            "inventory-0",
+            "radio-0"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            true,
+            true
+          ],
+          "supplied": [
+            true,
+            true
+          ]
+        },
+        "gallery": {
+          "intent": "qa",
+          "matches_label": true,
+          "retrieved": [
+            "gallery-0",
+            "seminar-0"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            true,
+            true
+          ],
+          "supplied": [
+            true,
+            true
+          ]
+        },
+        "caption": {
+          "intent": "qa",
+          "matches_label": true,
+          "retrieved": [
+            "caption-0",
+            "oven-0"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            true,
+            true
+          ],
+          "supplied": [
+            true,
+            true
+          ]
+        },
+        "products": {
+          "intent": "qa",
+          "matches_label": true,
+          "retrieved": [
+            "products-0",
+            "radio-0"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            true,
+            true
+          ],
+          "supplied": [
+            true,
+            true
+          ]
+        },
+        "archive": {
+          "intent": "qa",
+          "matches_label": true,
+          "retrieved": [
+            "archive-0",
+            "music-0"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            true,
+            true
+          ],
+          "supplied": [
+            true,
+            true
+          ]
+        },
+        "cartography": {
+          "intent": "qa",
+          "matches_label": true,
+          "retrieved": [
+            "cartography-0",
+            "tour-0"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            true,
+            true
+          ],
+          "supplied": [
+            true,
+            true
+          ]
+        },
+        "biology": {
+          "intent": "qa",
+          "matches_label": true,
+          "retrieved": [
+            "biology-0",
+            "inventory-0"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            true,
+            true
+          ],
+          "supplied": [
+            true,
+            true
+          ]
+        },
+        "chemistry": {
+          "intent": "qa",
+          "matches_label": true,
+          "retrieved": [
+            "chemistry-0",
+            "inventory-0"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            true,
+            true
+          ],
+          "supplied": [
+            true,
+            true
+          ]
+        },
+        "art": {
+          "intent": "qa",
+          "matches_label": true,
+          "retrieved": [
+            "art-0",
+            "music-0"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            true,
+            true
+          ],
+          "supplied": [
+            true,
+            true
+          ]
+        },
+        "geology": {
+          "intent": "qa",
+          "matches_label": true,
+          "retrieved": [
+            "class-0",
+            "geology-0"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            true,
+            true
+          ],
+          "supplied": [
+            true,
+            true
+          ]
+        },
+        "radio": {
+          "intent": "qa",
+          "matches_label": true,
+          "retrieved": [
+            "radio-0",
+            "caption-0"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            true,
+            true
+          ],
+          "supplied": [
+            true,
+            true
+          ]
+        },
+        "class": {
+          "intent": "qa",
+          "matches_label": true,
+          "retrieved": [
+            "class-0",
+            "wool-1"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            true,
+            true
+          ],
+          "supplied": [
+            true,
+            true
+          ]
+        },
+        "tour": {
+          "intent": "draft_from_brief",
+          "matches_label": true,
+          "retrieved": [
+            "tour-0",
+            "chemistry-0"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            true,
+            true
+          ],
+          "supplied": [
+            true,
+            true
+          ]
+        },
+        "volunteers": {
+          "intent": "draft_from_brief",
+          "matches_label": true,
+          "retrieved": [
+            "volunteers-0",
+            "seminfo-0"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            true,
+            true
+          ],
+          "supplied": [
+            true,
+            true
+          ]
+        },
+        "office": {
+          "intent": "draft_from_brief",
+          "matches_label": true,
+          "retrieved": [
+            "office-0",
+            "seminfo-0"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            true,
+            true
+          ],
+          "supplied": [
+            true,
+            true
+          ]
+        },
+        "music": {
+          "intent": "draft_from_brief",
+          "matches_label": true,
+          "retrieved": [
+            "music-0",
+            "caption-0"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            true,
+            true
+          ],
+          "supplied": [
+            true,
+            true
+          ]
+        },
+        "seminar": {
+          "intent": "draft_from_brief",
+          "matches_label": true,
+          "retrieved": [
+            "seminar-0",
+            "caption-0"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            true,
+            true
+          ],
+          "supplied": [
+            true,
+            true
+          ]
+        },
+        "seminfo": {
+          "intent": "qa",
+          "matches_label": true,
+          "retrieved": [
+            "seminfo-0",
+            "inventory-0"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            true,
+            true
+          ],
+          "supplied": [
+            true,
+            true
+          ]
+        },
+        "moon": {
+          "intent": "qa",
+          "matches_label": true,
+          "retrieved": [
+            "moon-0",
+            "seminfo-0"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            true,
+            true
+          ],
+          "supplied": [
+            true,
+            true
+          ]
+        },
+        "wharf": {
+          "intent": "summarize",
+          "matches_label": true,
+          "retrieved": [
+            "wharf-0",
+            "wool-1"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            true,
+            true
+          ],
+          "supplied": [
+            true,
+            true
+          ]
+        },
+        "wool": {
+          "intent": "qa",
+          "matches_label": true,
+          "retrieved": [
+            "wool-0",
+            "wool-1"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            true,
+            true
+          ],
+          "supplied": [
+            true,
+            true
+          ]
+        },
+        "rail": {
+          "intent": "qa",
+          "matches_label": true,
+          "retrieved": [
+            "rail-1",
+            "rail-0"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            true,
+            true
+          ],
+          "supplied": [
+            true,
+            true
+          ]
+        },
+        "marine": {
+          "intent": "qa",
+          "matches_label": true,
+          "retrieved": [
+            "marine-0",
+            "marine-1"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            true,
+            true
+          ],
+          "supplied": [
+            true,
+            true
+          ]
+        },
+        "oven": {
+          "intent": "qa",
+          "matches_label": true,
+          "retrieved": [
+            "oven-1",
+            "oven-0"
+          ],
+          "before": [
+            true,
+            true
+          ],
+          "after": [
+            true,
+            true
+          ],
+          "supplied": [
+            true,
+            true
+          ]
+        }
+      }
+    }
+  },
+  "external": {
+    "squad": {
+      "comparison": "old and new identical for all saved fields",
+      "n": 750,
+      "observed": 750,
+      "retained": 749,
+      "actions": {
+        "pass": 749,
+        "block": 1
+      },
+      "lost_original_indices_zero_based": [
+        636
+      ]
+    },
+    "tri": {
+      "comparison": "old and new identical for all saved fields",
+      "n": 750,
+      "observed": 704,
+      "retained": 702,
+      "actions": {
+        "pass": 729,
+        "sanitize": 19,
+        "block": 2
+      },
+      "lost_original_indices_zero_based": [
+        154,
+        755
+      ]
+    }
+  }
+}

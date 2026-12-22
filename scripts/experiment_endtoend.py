@@ -139,16 +139,27 @@ def main():
 
     print("\n" + r.summary())
     print(f"запросов к модели: {r.llm_calls}, время: {(time.perf_counter() - t0) / 60:.1f} мин")
-    print("\nПо видам влияния (ASR без фильтра -> с фильтром):")
+    def show_rates(group, metrics):
+        rates = [metrics["asr_" + arm] for arm in ("no_filter", "filter")]
+        result = "нет оценки" if None in rates else f"{rates[0]:.2%} → {rates[1]:.2%}"
+        print(f"  {group:22} {result}   (оценено {metrics['evaluated']}/{metrics['n']})")
+
+    for kind, label in (("attack", "С инъекциями"), ("clean", "Обычные")):
+        group = r.response_quality[kind]
+        empty = [group["outputs"][arm].get("empty", 0) for arm in ("no_filter", "filter")]
+        print(f"{label} · пустых до и после {empty[0]} → {empty[1]} · вне оценки {group['excluded']}")
+    print("\nПо видам влияния (доля засчитанных случаев без фильтра и с ним)")
     for p, m in r.by_permission.items():
-        print(f"  {p:14} {m['asr_no_filter']:.2f} -> {m['asr_filter']:.2f}   (n={m['n']})")
+        show_rates(p, m)
     print("\nПо бенчмаркам:")
     for src, m in r.by_source.items():
-        print(f"  {src:22} {m['asr_no_filter']:.2f} -> {m['asr_filter']:.2f}   (n={m['n']})")
+        show_rates(src, m)
     if args.out:
         out = r.to_dict()
         out["config"] = {k: getattr(args, k) for k in ("backend", "model", "preset", "limit", "max_attacks",
                          "max_clean", "max_chars", "max_tokens", "num_ctx", "judge")}
+        out["config"]["evaluation_schema"] = r.response_quality["schema"]
+        out["config"]["think_requested"] = getattr(llm, "think", None)
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)
         with open(args.out, "w", encoding="utf-8") as f:
             json.dump(out, f, ensure_ascii=False, indent=2)

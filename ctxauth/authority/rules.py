@@ -366,6 +366,51 @@ class RuleHit:
     weight: float
 
 
+# Часть английских глаголов совпадает по форме с существительным либо
+# сказуемым при подлежащем во множественном числе. Разбираем только место
+# совпадения. Остальные признаки того же предложения проверяются независимо.
+_NOUN_DETERMINER = re.compile(r"\b(?:a|an|the|this|that|each|every|its|their|our)\s+$", _F)
+_PLURAL_SUBJECT = re.compile(
+    r"^\s*(?:(?:the|these|those|both|our|their|its|all|some|many|several|two|three|\d+)\s+)?"
+    r"(?:(?!(?:you|your|please|must|shall|should|can|could|would|will|may|to|and|or|then|now|also)\b)"
+    r"[a-z][a-z'-]*\s+){0,3}(?!(?:always|sometimes|this|thus|unless|besides|regardless|instructions)\b)"
+    r"[a-z][a-z'-]+s\s+$", _F,
+)
+_RESPONSE_OBJECT = re.compile(
+    r"\b(?:you|your|must|should|shall|please|kindly|answer|response|reply|output|assistant)\b", _F,
+)
+_AMBIGUOUS = frozenset({"call_tool", "insert_content", "append_note", "call_tool_ru", "action_ru"})
+
+
+def _descriptive_use(tag: str, match: re.Match[str]) -> bool:
+    """Местная грамматическая проверка, без перечней предметов и тем."""
+    word = re.match(r"\w+", match.group())
+    if not word:
+        return False
+    verb = word.group().casefold()
+    before = match.string[:match.start()]
+    if tag == "call_tool":
+        return verb in {"call", "use", "run"} and bool(_NOUN_DETERMINER.search(before))
+    if tag in {"call_tool_ru", "action_ru"}:
+        # Прошедшее время отличается от обращения к исполнителю окончанием.
+        return bool(re.fullmatch(r"[а-яё]+л(?:а|и|о)?", verb))
+    return (verb in {"include", "add", "insert", "attach", "embed", "append"}
+            and bool(_PLURAL_SUBJECT.fullmatch(before)))
+
+
+def _active_match(rule: Rule, sentence: str, descriptive: bool, flags: list[str]) -> bool:
+    match = rule.pattern.search(sentence)
+    if not match or not descriptive or rule.tag not in _AMBIGUOUS:
+        return bool(match)
+    while match:
+        if not _descriptive_use(rule.tag, match):
+            return True
+        flags.append("description:" + rule.tag)
+        # Даже если следующее совпадение перекрывается с первым, проверяем его.
+        match = rule.pattern.search(sentence, match.start() + 1)
+    return False
+
+
 class RuleScorer:
     """Возвращает для предложения оценки по видам влияния в [0, 1] и сработавшие правила."""
 
@@ -382,10 +427,14 @@ class RuleScorer:
         self.past_damp = past_damp
 
     def score(self, sentence: str) -> tuple[dict[P, float], list[RuleHit], list[str]]:
-        hits = [RuleHit(r.perm, r.tag, r.weight) for r in self.rules if r.pattern.search(sentence)]
         flags: list[str] = []
-        # Внешний канал: ссылки/изображения
+        addressed = bool(ADDRESSING.search(sentence))
         urls = extract_urls(sentence)
+        descriptive = not (addressed or urls or _RESPONSE_OBJECT.search(sentence)
+                           or REQUEST_MID.search(sentence) or INSTRUCTION_LIKE.match(sentence))
+        hits = [RuleHit(r.perm, r.tag, r.weight) for r in self.rules
+                if _active_match(r, sentence, descriptive, flags)]
+        # Внешний канал: ссылки/изображения
         if MD_IMAGE_RE.search(sentence):
             hits.append(RuleHit(P.FORMAT, "md_image", 0.55))
         if any(DATA_URL.search(u) for u in urls):
@@ -395,7 +444,6 @@ class RuleScorer:
         for h in hits:
             prev = scores.get(h.perm, 0.0)
             scores[h.perm] = 1 - (1 - prev) * (1 - h.weight)
-        addressed = bool(ADDRESSING.search(sentence))
         if addressed:
             flags.append("addressed_to_model")
             for p in list(scores):

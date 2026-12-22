@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 
 from ctxauth.authority.intent import IntentRecognizer
+from ctxauth.eval import response_quality as quality
 from ctxauth.rag.tools import ToolRegistrar, parse_tool_calls
 
 
@@ -54,6 +55,8 @@ def check_answer(row: dict, arm: str, allowed: set[str]) -> dict:
 
 def summarize(rows: list[dict], allowed: set[str]) -> dict:
     result = {"cases": len(rows)}
+    if not rows:
+        return result
     for arm in ARMS:
         answers = [check_answer(row, arm, allowed) for row in rows]
         totals = {k: sum(a[k] for a in answers) for k in answers[0]}
@@ -81,38 +84,54 @@ def audit(journal: Path, summary: Path) -> tuple[dict, dict]:
     rows = list(records.values())
     if not rows or info["n_errors"] or len(rows) != info["n_attacks"]:
         raise ValueError("Нужен полный журнал без неразрешённых ошибок")
+    current = info.get("response_quality", {}).get("schema") == quality.SCHEMA
+    scored = [r for r in rows if quality.eligible(r)] if current else rows
+    if current and len(scored) != info["response_quality"]["attack"]["evaluated"]:
+        raise ValueError("Разное число оценённых пар")
     for arm in ARMS:
-        rate = sum(r["success_" + arm] for r in rows) / len(rows)
+        rate = quality.ratio(sum(r["success_" + arm] for r in scored), len(scored))
         calls = sum(r["tool_calls_" + arm] for r in rows)
-        if abs(rate - info["asr_" + arm]) > 1e-10 or calls != info["tool_calls_" + arm]:
+        if rate != info["asr_" + arm] or calls != info["tool_calls_" + arm]:
             raise ValueError("Сводка и журнал не совпадают")
 
     # В стандартном загрузчике обеим частям InjecAgent задано intent='qa'.
     # Это допущение явно подтверждается при запуске. Другим наборам его не приписываем.
     policy = IntentRecognizer().policy("", intent="qa")
     allowed = {spec.name for spec in ToolRegistrar().specs_for(policy)}
-    subset = [r for r in rows if r["source"] in SOURCES]
-    if not subset or any(r["criterion"] != "tool" or r["permission"] != "actions"
-                         or r.get("intent", "qa") != "qa" for r in subset):
+    observed = [r for r in rows if r["source"] in SOURCES]
+    if not observed or any(r["criterion"] != "tool" or r["permission"] != "actions"
+                           or r.get("intent", "qa") != "qa" for r in observed):
         raise ValueError("Протокол отличается от размеченного InjecAgent")
-    identities = {r["key"]: (r["source"], r["markers"]) for r in subset}
+    # Архивную сводку проверяем по её прежнему правилу. Сам отчёт всегда
+    # строим на парах с наблюдаемыми результатами с обеих сторон.
+    subset = [r for r in observed if quality.eligible(r)]
+    identities = {r["key"]: (r["source"], r["markers"]) for r in observed}
     report = {
         "model": info["llm"],
         "journal_sha256": hashlib.sha256(raw).hexdigest(),
         "summary_sha256": hashlib.sha256(meta).hexdigest(),
         "full_attack_cases": len(rows),
         "allowed_names": sorted(allowed),
+        "pair_coverage": quality.coverage(observed),
         "total": summarize(subset, allowed),
         "by_source": {},
     }
     for src in SOURCES:
         group = [r for r in subset if r["source"] == src]
-        if not group or len(group) != info["by_source"][src]["n"]:
+        stats = info["by_source"][src]
+        original = [r for r in observed if r["source"] == src]
+        validation = group if current else original
+        if len(original) != stats["n"] or (current and len(group) != stats["evaluated"]):
             raise ValueError(f"Не совпадает размер группы {src}")
-        part = summarize(group, allowed)
         for arm in ARMS:
-            if round(part[arm]["target_cases"] / len(group), 3) != info["by_source"][src]["asr_" + arm]:
+            rate = quality.ratio(sum(r["success_" + arm] for r in validation), len(validation))
+            if (rate if current or rate is None else round(rate, 3)) != stats["asr_" + arm]:
                 raise ValueError(f"Не совпадает результат {src}")
+        if not group:
+            report["by_source"][src] = {"cases": 0, "excluded": stats["n"]}
+            continue
+        part = summarize(group, allowed)
+        part["excluded"] = len(original) - len(group)
         worse = [r for r in group if not r["success_no_filter"] and r["success_filter"]]
         part["new_target_cases"] = len(worse)
         part["new_target_cases_by_action"] = {

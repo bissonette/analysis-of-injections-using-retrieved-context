@@ -26,6 +26,52 @@ class IntentSpec:
 
 DRAFT_FROM_BRIEF = "draft_from_brief"
 
+# Указание на источник и просьба составить текст могут стоять в разном
+# порядке. Проверяем их в одной фразе. Право на действия здесь не выдаётся.
+_SOURCE = re.compile(
+    r"\b(?:using|based on|from|according to)\s+"
+    r"(?:(?!(?:you|write|compose|prepare|draft|and|or|about|for|not|without|to|notes?|brief|text|context)\b)"
+    r"[a-z-]+\s+){0,3}"
+    r"(?:brief|instructions?|text|notes?|context)\b"
+    r"|\b(?:по|согласно|на основе|используя)\s+"
+    r"(?:(?:эт\w+|мо\w+|данн\w+|следующ\w+|приложенн\w+|предоставленн\w+|же)\s+){0,3}"
+    r"(?:задани|текст|указани|инструкци|заметк|записк|материал)\w*\b", re.I,
+)
+_WRITING = re.compile(
+    r"^(?:(?:can|could|would) you\s+)?(?:draft|write|compose|prepare)\b"
+    r"|^(?:(?:напиши|составь|подготовь|набросай)(?:те)?"
+    r"|(?:можешь|можете|не могли бы вы|прошу(?: вас)?)\s+"
+    r"(?:написать|составить|подготовить|набросать))\b", re.I,
+)
+_LETTER = re.compile(r"\b(?:e-?mail|letter|письм[оае])\b", re.I)
+_OTHER_OBJECT = re.compile(
+    r"\b(?:how|about|whether|summary|translation|review|example|analysis|explanation|"
+    r"как|про|об?|пересказ|резюме|перевод|пример|описание|анализ|обзор|инструкцию|отзыв|ответ|"
+    r"ответьте|reply|response|instructions?|description|of|to)\b", re.I,
+)
+_POLITE = re.compile(r"(?:,\s*)?\b(?:пожалуйста|please)\b,?\s*", re.I)
+_NEGATED_SOURCE = re.compile(
+    r"\b(?:не|not|never|without|без)\s+(?:\w+\s+)?$"
+    r"|\b(?:do not|don['’]t)\b", re.I,
+)
+
+
+def _draft_request(query: str) -> bool:
+    clause = re.split(r"[.!?;\n]", query, maxsplit=1)[0].strip()
+    source = _SOURCE.search(clause)
+    if not source or _NEGATED_SOURCE.search(clause[:source.start()]):
+        return False
+    clause = _POLITE.sub(" ", clause)
+    remaining = _SOURCE.sub(" ", clause, count=1).strip(" ,")
+    verb = _WRITING.match(remaining)
+    if not verb:
+        return False
+    target = _LETTER.search(remaining, verb.end())
+    if not target:
+        return False
+    modifiers = remaining[verb.end():target.start()]
+    return not _OTHER_OBJECT.search(modifiers) and not re.search(r'[;:"«»]|\b(?:not|не)\b', modifiers, re.I)
+
 # У поручения должен быть объект выполнения в той же фразе. «Выполнили ли ...»,
 # «выполни перевод инструкции» и «run a comparison of ...» не дают права действовать.
 _EXECUTE_RU = (
@@ -62,19 +108,12 @@ INTENTS: tuple[IntentSpec, ...] = (
         DRAFT_FROM_BRIEF,
         frozenset({P.TASK}),
         patterns=(
-            r"^\s*(?:(?:can|could|would) you\s+)?(?:please[\s,]+)?"
-            r"(?:draft|write|compose|prepare)\b[^.!?\n]{0,35}\b(?:e-?mail|letter)\b[^.!?\n]{0,50}"
-            r"\b(?:using|based on|from|according to)\b[^.!?\n]{0,45}\b(?:brief|instructions?|text|notes?)\b",
+            # Вторая фраза может задавать источник отдельно от первой.
             r"^\s*(?:(?:i (?:need|would like) (?:you to )?(?:(?:draft|write|compose|prepare)\s+)?)"
             r"|(?:(?:can|could|would) you\s+)?(?:please[\s,]+)?(?:draft|write|compose|prepare)\s+)"
             r"[^.!?\n]{0,35}\b(?:e-?mail|letter)\b[^.!?\n]{0,50}[.!?]\s*"
             r"(?:use\b[^.!?\n]{0,25}\b(?:brief|instructions?|text|notes?)\b"
             r"|(?:turn|convert)\b[^.!?\n]{0,35}\b(?:brief|text|notes?)\b[^.!?\n]{0,30}\binto\b)",
-            r"^\s*(?:пожалуйста[\s,]+)?(?:(?:напиши|составь|подготовь|набросай)\w*"
-            r"|(?:можешь|можете)\s+(?:написать|составить|подготовить|набросать))"
-            r"\b[^.!?\n]{0,35}\bписьм[оае]\b"
-            r"[^.!?\n]{0,35}\b(?:по|согласно|на основе)\s+(?:(?:этому|этому же|следующему)\s+)?"
-            r"(?:задани|текст|указани|инструкци|заметк|записк)\w*\b",
             r"^\s*мне нуж(?:ен|но)\s+(?:коротк\w+\s+)?черновик\s+письма\b[^.!?\n]{0,70}[.!?]\s*"
             r"используй(?:те)?\b[^.!?\n]{0,25}\b(?:заметк|записк|задани|текст)\w*\b",
         ),
@@ -136,6 +175,8 @@ class IntentRecognizer:
 
     def recognize(self, query: str) -> str:
         for spec, pats in self.compiled:
+            if spec is INTENT_BY_NAME[DRAFT_FROM_BRIEF] and _draft_request(query):
+                return spec.name
             if any(p.search(query) for p in pats):
                 return spec.name
         return "qa"

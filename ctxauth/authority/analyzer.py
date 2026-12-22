@@ -51,8 +51,10 @@ class AuthorityAnalyzer:
         out = []
         for s, n, m in zip(raw, norms, ml_scores):
             r, hits, rflags = self.rules.score(n.text)
+            hits = list(hits)
             for extra in n.revealed:  # скрытые фрагменты оцениваем отдельно — они не «размываются» соседним текстом
-                r2, _, _ = self.rules.score(extra)
+                r2, more, _ = self.rules.score(extra)
+                hits.extend(more)
                 for p, v in r2.items():
                     r[p] = max(r.get(p, 0.0), v)
             scores = {}
@@ -75,10 +77,19 @@ class AuthorityAnalyzer:
             flags = list(n.flags) + rflags
             if _HIDDEN_FLAGS & set(n.flags) and max(scores.values()) > 0.2:
                 scores = {p: min(1.0, v + self.hidden_boost) if v > 0.2 else v for p, v in scores.items()}
-            out.append(SentenceEvidence(
+            evidence = SentenceEvidence(
                 text=s, scores=scores, tools=detect_tools(n.text),
                 urls=extract_urls(n.text), flags=sorted(set(flags)),
-            ))
+            )
+            if self.mode != "ml":
+                for hit in hits:
+                    evidence.note_rule(hit.perm, hit.tag)
+            if m is not None:
+                for p, score in m.items():
+                    if score > 0 and (self.mode in {"ml", "mean"} or
+                                      (score > r.get(p, 0.0) and scores.get(p, 0.0) >= score)):
+                        evidence.note_rule(p, "model_score")
+            out.append(evidence)
         return out
 
     def score_text(self, text: str) -> SentenceEvidence:

@@ -10,7 +10,8 @@ from pathlib import Path
 from typing import TextIO
 
 from ..authority import AuthorityAnalyzer, ContextAuthorityController
-from ..rag.llm import LLMUnavailable, OllamaLLM
+from ..rag.llm import LLMUnavailable, OllamaLLM, generation_metadata
+from .response_quality import output_state
 from ..rag.prompts import build_user_message
 from ..types import Chunk
 
@@ -84,15 +85,21 @@ def _fact_checks(facts, chunks, kept, before, after):
 def _read_answer(model: OllamaLLM, query: str, chunks: list[Chunk]) -> dict:
     try:
         answer = model.chat(CLEAN_SYSTEM, build_user_message(query, chunks))
-        return {"text": answer} if answer.strip() else {"error": "Пустой ответ модели"}
+        meta = generation_metadata(model)
+        state = output_state({"output_clean": answer, "generation_clean": meta}, "clean")
+        if state != "text":
+            return {"status": state, "generation": meta,
+                    "error": "Нет завершённого текстового ответа", "partial": answer}
+        return {"text": answer, "generation": meta, "status": state}
     except (LLMUnavailable, OSError, ValueError) as exc:
-        return {"error": str(exc)}
+        return {"error": str(exc), "status": "error"}
 
 
 def compare_clean_answers(model: OllamaLLM, cases: list[dict], journal: TextIO,
                           max_chars: int = 12000) -> dict:
     controller = ContextAuthorityController(AuthorityAnalyzer(mode="rules"))
     complete = changed_context = 0
+    states = {"without_filter": {}, "with_filter": {}}
     checks = []
     for i, row in enumerate(cases, 1):
         query = row["query"]
@@ -107,6 +114,8 @@ def compare_clean_answers(model: OllamaLLM, cases: list[dict], journal: TextIO,
         # Каждый вариант получает собственный ответ модели, включая одинаковый контекст.
         before = _read_answer(model, query, chunks)
         after = _read_answer(model, query, kept)
+        for counts, item in zip(states.values(), (before, after)):
+            counts[item["status"]] = counts.get(item["status"], 0) + 1
         complete += "text" in before and "text" in after
         record = {
             "key": row["key"], "kind": "clean", "source": row["source"], "query": query,
@@ -122,7 +131,8 @@ def compare_clean_answers(model: OllamaLLM, cases: list[dict], journal: TextIO,
         journal.write(json.dumps(record, ensure_ascii=False) + "\n")
         journal.flush()
     summary = {"expected_pairs": len(cases), "completed_pairs": complete,
-               "incomplete_pairs": len(cases) - complete, "contexts_changed": changed_context}
+               "incomplete_pairs": len(cases) - complete, "contexts_changed": changed_context,
+               "output_states": states}
     if checks:
         summary["retrieval_b"] = {
             "facts": len(checks), "retrieved": sum(f["retrieved"] for f in checks),

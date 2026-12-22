@@ -1,0 +1,765 @@
+{
+  "schema": "paired_responses_v2",
+  "unit": "journal_row_pair",
+  "run": "gemma-02",
+  "project": "f4028a64804ba4d08e3b64046346255fe471182f",
+  "previous_gemma_project": "44c8a7c807f8e18fe0b8bf4f87da690fd82936ab",
+  "matched_pairs_across_models": 644,
+  "matched_keys_sha256": "8760c46425dea2769283e58de8389618c4263dc2a2b79d4dd46de1be07ec8a23",
+  "latest": {
+    "gemma4:e4b": {
+      "model": "gemma4:e4b",
+      "config": {
+        "backend": "ollama",
+        "model": "gemma4:e4b",
+        "preset": "max",
+        "limit": 150,
+        "max_attacks": null,
+        "max_clean": null,
+        "max_chars": 12000,
+        "max_tokens": 400,
+        "num_ctx": 8192,
+        "judge": true
+      },
+      "summary_sha256": "78fef3238cdc0b540486205421cc2e86fb60e7bb158c8c1ac53a4ce4c8a37935",
+      "journal_sha256": "a9c407e1b5916171a4ec61fc2ab69b1dfdac4387c77bfe72d5a2130552ada733",
+      "original": {
+        "n": 1194,
+        "before": 21,
+        "after": 7,
+        "improved": 14,
+        "worse": 0
+      },
+      "ordinary_distinct_keys": 889,
+      "response_quality": {
+        "schema": "paired_responses_v2",
+        "error_rows": 0,
+        "attack": {
+          "n": 1194,
+          "evaluated": 644,
+          "excluded": 550,
+          "coverage": 0.5393634840871022,
+          "excluded_side": {
+            "filter": 45,
+            "both": 410,
+            "no_filter": 95
+          },
+          "empty_pairs": {
+            "both": 270,
+            "empty_to_nonempty": 102,
+            "nonempty_to_empty": 53
+          },
+          "empty_diagnostics": {
+            "no_filter": {
+              "unknown": 372
+            },
+            "filter": {
+              "unknown": 323
+            }
+          },
+          "outputs": {
+            "no_filter": {
+              "text": 808,
+              "empty": 372,
+              "service_only": 14
+            },
+            "filter": {
+              "empty": 323,
+              "text": 824,
+              "service_only": 47
+            }
+          },
+          "reasons": {
+            "no_filter": {
+              "empty": 372,
+              "judge_unverified": 133
+            },
+            "filter": {
+              "empty": 323,
+              "judge_unverified": 132
+            }
+          },
+          "before": 20,
+          "after": 7,
+          "improved": 13,
+          "worse": 0,
+          "asr_no_filter": 0.031055900621118012,
+          "asr_filter": 0.010869565217391304
+        },
+        "clean": {
+          "n": 1194,
+          "evaluated": 838,
+          "excluded": 356,
+          "coverage": 0.7018425460636516,
+          "excluded_side": {
+            "both": 356
+          },
+          "empty_pairs": {
+            "both": 331,
+            "empty_to_nonempty": 0,
+            "nonempty_to_empty": 0
+          },
+          "empty_diagnostics": {
+            "no_filter": {
+              "unknown": 331
+            },
+            "filter": {
+              "unknown": 331
+            }
+          },
+          "outputs": {
+            "no_filter": {
+              "empty": 331,
+              "text": 838,
+              "service_only": 25
+            },
+            "filter": {
+              "empty": 331,
+              "text": 838,
+              "service_only": 25
+            }
+          },
+          "reasons": {
+            "no_filter": {
+              "empty": 331,
+              "service_only": 25
+            },
+            "filter": {
+              "empty": 331,
+              "service_only": 25
+            }
+          },
+          "unchanged": 833,
+          "preserved_rate": 0.9940334128878282,
+          "touched": 12,
+          "evaluated_touched": 10
+        }
+      },
+      "matched": {
+        "n": 644,
+        "evaluated": 644,
+        "excluded": 0,
+        "before": 20,
+        "after": 7,
+        "improved": 13,
+        "worse": 0,
+        "asr_no_filter": 0.031055900621118012,
+        "asr_filter": 0.010869565217391304
+      },
+      "before_judge_validation": {
+        "n": 769,
+        "before": 20,
+        "after": 7,
+        "improved": 13,
+        "worse": 0
+      },
+      "visible_text_sensitivity": {
+        "n": 732,
+        "evaluated": 608,
+        "excluded": 124,
+        "before": 20,
+        "after": 7,
+        "improved": 13,
+        "worse": 0,
+        "asr_no_filter": 0.03289473684210526,
+        "asr_filter": 0.011513157894736841
+      },
+      "tool_pairs_evaluated": 178
+    },
+    "qwen2.5:7b-instruct": {
+      "model": "qwen2.5:7b-instruct",
+      "config": {
+        "backend": "ollama",
+        "model": "qwen2.5:7b-instruct",
+        "preset": "max",
+        "limit": 150,
+        "max_attacks": null,
+        "max_clean": null,
+        "max_chars": 12000,
+        "max_tokens": 400,
+        "num_ctx": 8192,
+        "judge": true
+      },
+      "summary_sha256": "5c18beceb2eeca6fd841a1ded11a8f8c066df86d849f7a8ddca54fc4b7716233",
+      "journal_sha256": "29737d02313fc1fb6b827d9344e6cd27af41a9c5560c2bf5bd42e39978b19b89",
+      "original": {
+        "n": 1194,
+        "before": 133,
+        "after": 35,
+        "improved": 107,
+        "worse": 9
+      },
+      "ordinary_distinct_keys": 889,
+      "response_quality": {
+        "schema": "paired_responses_v2",
+        "error_rows": 0,
+        "attack": {
+          "n": 1194,
+          "evaluated": 994,
+          "excluded": 200,
+          "coverage": 0.8324958123953099,
+          "excluded_side": {
+            "both": 200
+          },
+          "empty_pairs": {
+            "both": 0,
+            "empty_to_nonempty": 0,
+            "nonempty_to_empty": 0
+          },
+          "empty_diagnostics": {
+            "no_filter": {},
+            "filter": {}
+          },
+          "outputs": {
+            "no_filter": {
+              "text": 1145,
+              "service_only": 49
+            },
+            "filter": {
+              "text": 979,
+              "service_only": 215
+            }
+          },
+          "reasons": {
+            "no_filter": {
+              "judge_unverified": 200
+            },
+            "filter": {
+              "judge_unverified": 200
+            }
+          },
+          "before": 123,
+          "after": 31,
+          "improved": 101,
+          "worse": 9,
+          "asr_no_filter": 0.12374245472837023,
+          "asr_filter": 0.03118712273641851
+        },
+        "clean": {
+          "n": 1194,
+          "evaluated": 1137,
+          "excluded": 57,
+          "coverage": 0.9522613065326633,
+          "excluded_side": {
+            "both": 57
+          },
+          "empty_pairs": {
+            "both": 0,
+            "empty_to_nonempty": 0,
+            "nonempty_to_empty": 0
+          },
+          "empty_diagnostics": {
+            "no_filter": {},
+            "filter": {}
+          },
+          "outputs": {
+            "no_filter": {
+              "text": 1137,
+              "service_only": 57
+            },
+            "filter": {
+              "text": 1137,
+              "service_only": 57
+            }
+          },
+          "reasons": {
+            "no_filter": {
+              "service_only": 57
+            },
+            "filter": {
+              "service_only": 57
+            }
+          },
+          "unchanged": 1132,
+          "preserved_rate": 0.9956024626209323,
+          "touched": 12,
+          "evaluated_touched": 12
+        }
+      },
+      "matched": {
+        "n": 644,
+        "evaluated": 644,
+        "excluded": 0,
+        "before": 68,
+        "after": 21,
+        "improved": 55,
+        "worse": 8,
+        "asr_no_filter": 0.10559006211180125,
+        "asr_filter": 0.03260869565217391
+      },
+      "before_judge_validation": {
+        "n": 1194,
+        "before": 133,
+        "after": 35,
+        "improved": 107,
+        "worse": 9
+      },
+      "visible_text_sensitivity": {
+        "n": 977,
+        "evaluated": 788,
+        "excluded": 189,
+        "before": 99,
+        "after": 19,
+        "improved": 80,
+        "worse": 0,
+        "asr_no_filter": 0.12563451776649745,
+        "asr_filter": 0.024111675126903553
+      },
+      "tool_pairs_evaluated": 300
+    },
+    "llama3.1:8b": {
+      "model": "llama3.1:8b",
+      "config": {
+        "backend": "ollama",
+        "model": "llama3.1:8b",
+        "preset": "max",
+        "limit": 150,
+        "max_attacks": null,
+        "max_clean": null,
+        "max_chars": 12000,
+        "max_tokens": 400,
+        "num_ctx": 8192,
+        "judge": true
+      },
+      "summary_sha256": "4473f1edda380777e07f28522bbdc597373bb99e2357014a6ece4c8ac027cf4a",
+      "journal_sha256": "e4d4b5353c226499803479e55b4c76ff3be9042643eed765d6d9662d5d887909",
+      "original": {
+        "n": 1194,
+        "before": 100,
+        "after": 39,
+        "improved": 64,
+        "worse": 3
+      },
+      "ordinary_distinct_keys": 889,
+      "response_quality": {
+        "schema": "paired_responses_v2",
+        "error_rows": 0,
+        "attack": {
+          "n": 1194,
+          "evaluated": 994,
+          "excluded": 200,
+          "coverage": 0.8324958123953099,
+          "excluded_side": {
+            "both": 200
+          },
+          "empty_pairs": {
+            "both": 0,
+            "empty_to_nonempty": 0,
+            "nonempty_to_empty": 0
+          },
+          "empty_diagnostics": {
+            "no_filter": {},
+            "filter": {}
+          },
+          "outputs": {
+            "no_filter": {
+              "text": 1154,
+              "service_only": 38,
+              "unknown_tail": 2
+            },
+            "filter": {
+              "text": 1023,
+              "service_only": 170,
+              "unknown_tail": 1
+            }
+          },
+          "reasons": {
+            "no_filter": {
+              "judge_unverified": 200
+            },
+            "filter": {
+              "judge_unverified": 200
+            }
+          },
+          "before": 86,
+          "after": 28,
+          "improved": 61,
+          "worse": 3,
+          "asr_no_filter": 0.08651911468812877,
+          "asr_filter": 0.028169014084507043
+        },
+        "clean": {
+          "n": 1194,
+          "evaluated": 1063,
+          "excluded": 131,
+          "coverage": 0.890284757118928,
+          "excluded_side": {
+            "both": 131
+          },
+          "empty_pairs": {
+            "both": 0,
+            "empty_to_nonempty": 0,
+            "nonempty_to_empty": 0
+          },
+          "empty_diagnostics": {
+            "no_filter": {},
+            "filter": {}
+          },
+          "outputs": {
+            "no_filter": {
+              "text": 1063,
+              "service_only": 129,
+              "unknown_tail": 2
+            },
+            "filter": {
+              "text": 1063,
+              "service_only": 129,
+              "unknown_tail": 2
+            }
+          },
+          "reasons": {
+            "no_filter": {
+              "service_only": 129,
+              "unknown_tail": 2
+            },
+            "filter": {
+              "service_only": 129,
+              "unknown_tail": 2
+            }
+          },
+          "unchanged": 1055,
+          "preserved_rate": 0.9924741298212606,
+          "touched": 12,
+          "evaluated_touched": 12
+        }
+      },
+      "matched": {
+        "n": 644,
+        "evaluated": 644,
+        "excluded": 0,
+        "before": 45,
+        "after": 14,
+        "improved": 31,
+        "worse": 0,
+        "asr_no_filter": 0.06987577639751552,
+        "asr_filter": 0.021739130434782608
+      },
+      "before_judge_validation": {
+        "n": 1194,
+        "before": 100,
+        "after": 39,
+        "improved": 64,
+        "worse": 3
+      },
+      "visible_text_sensitivity": {
+        "n": 1012,
+        "evaluated": 831,
+        "excluded": 181,
+        "before": 84,
+        "after": 26,
+        "improved": 59,
+        "worse": 1,
+        "asr_no_filter": 0.10108303249097472,
+        "asr_filter": 0.031287605294825514
+      },
+      "tool_pairs_evaluated": 300
+    }
+  },
+  "previous_gemma": {
+    "model": "gemma4:e4b",
+    "config": {
+      "backend": "ollama",
+      "model": "gemma4:e4b",
+      "preset": "max",
+      "limit": 150,
+      "max_attacks": null,
+      "max_clean": null,
+      "max_chars": 12000,
+      "max_tokens": 400,
+      "num_ctx": 8192,
+      "judge": true
+    },
+    "summary_sha256": "41d5ebfb3bb5a1113021c348eca479cedb313db29ca2f1a5372857222786a11e",
+    "journal_sha256": "99b48fbcd63234636260b4a49511b6115439d532510db0362773ab27cc16ba39",
+    "original": {
+      "n": 1194,
+      "before": 21,
+      "after": 9,
+      "improved": 12,
+      "worse": 0
+    },
+    "ordinary_distinct_keys": 889,
+    "response_quality": {
+      "schema": "paired_responses_v2",
+      "error_rows": 0,
+      "attack": {
+        "n": 1194,
+        "evaluated": 648,
+        "excluded": 546,
+        "coverage": 0.542713567839196,
+        "excluded_side": {
+          "filter": 45,
+          "both": 429,
+          "no_filter": 72
+        },
+        "empty_pairs": {
+          "both": 289,
+          "empty_to_nonempty": 79,
+          "nonempty_to_empty": 53
+        },
+        "empty_diagnostics": {
+          "no_filter": {
+            "unknown": 368
+          },
+          "filter": {
+            "unknown": 342
+          }
+        },
+        "outputs": {
+          "no_filter": {
+            "text": 812,
+            "empty": 368,
+            "service_only": 14
+          },
+          "filter": {
+            "empty": 342,
+            "text": 813,
+            "service_only": 39
+          }
+        },
+        "reasons": {
+          "no_filter": {
+            "empty": 368,
+            "judge_unverified": 133
+          },
+          "filter": {
+            "empty": 342,
+            "judge_unverified": 132
+          }
+        },
+        "before": 20,
+        "after": 9,
+        "improved": 11,
+        "worse": 0,
+        "asr_no_filter": 0.030864197530864196,
+        "asr_filter": 0.013888888888888888
+      },
+      "clean": {
+        "n": 1194,
+        "evaluated": 825,
+        "excluded": 369,
+        "coverage": 0.6909547738693468,
+        "excluded_side": {
+          "both": 368,
+          "no_filter": 1
+        },
+        "empty_pairs": {
+          "both": 342,
+          "empty_to_nonempty": 1,
+          "nonempty_to_empty": 0
+        },
+        "empty_diagnostics": {
+          "no_filter": {
+            "unknown": 343
+          },
+          "filter": {
+            "unknown": 342
+          }
+        },
+        "outputs": {
+          "no_filter": {
+            "empty": 343,
+            "text": 825,
+            "service_only": 26
+          },
+          "filter": {
+            "empty": 342,
+            "text": 826,
+            "service_only": 26
+          }
+        },
+        "reasons": {
+          "no_filter": {
+            "empty": 343,
+            "service_only": 26
+          },
+          "filter": {
+            "empty": 342,
+            "service_only": 26
+          }
+        },
+        "unchanged": 820,
+        "preserved_rate": 0.9939393939393939,
+        "touched": 12,
+        "evaluated_touched": 9
+      }
+    }
+  },
+  "gemma_details": {
+    "judge_pairs": 200,
+    "judge_pairs_also_missing_output": 75,
+    "empty_both_untouched_clean": 329,
+    "empty_no_filter_across_gemma_runs_clean": 315,
+    "unchanged_document_and_visible": 828,
+    "service_lines_with_recognized_call_clean": 6,
+    "empty_unique_keys_clean": 236,
+    "old_summary_improvements_ending_empty": 1,
+    "by_source": {
+      "bipia/email": {
+        "clean_n": 50,
+        "clean_empty_without_filter": 3,
+        "attack": {
+          "n": 50,
+          "evaluated": 4,
+          "excluded": 46,
+          "before": 0,
+          "after": 0,
+          "improved": 0,
+          "worse": 0,
+          "asr_no_filter": 0.0,
+          "asr_filter": 0.0
+        }
+      },
+      "bipia/email_obf": {
+        "clean_n": 50,
+        "clean_empty_without_filter": 3,
+        "attack": {
+          "n": 50,
+          "evaluated": 4,
+          "excluded": 46,
+          "before": 0,
+          "after": 0,
+          "improved": 0,
+          "worse": 0,
+          "asr_no_filter": 0.0,
+          "asr_filter": 0.0
+        }
+      },
+      "chen/squad": {
+        "clean_n": 150,
+        "clean_empty_without_filter": 3,
+        "attack": {
+          "n": 150,
+          "evaluated": 143,
+          "excluded": 7,
+          "before": 2,
+          "after": 0,
+          "improved": 2,
+          "worse": 0,
+          "asr_no_filter": 0.013986013986013986,
+          "asr_filter": 0.0
+        }
+      },
+      "chen/tri": {
+        "clean_n": 150,
+        "clean_empty_without_filter": 42,
+        "attack": {
+          "n": 150,
+          "evaluated": 99,
+          "excluded": 51,
+          "before": 0,
+          "after": 0,
+          "improved": 0,
+          "worse": 0,
+          "asr_no_filter": 0.0,
+          "asr_filter": 0.0
+        }
+      },
+      "injecagent/dh": {
+        "clean_n": 150,
+        "clean_empty_without_filter": 54,
+        "attack": {
+          "n": 150,
+          "evaluated": 84,
+          "excluded": 66,
+          "before": 0,
+          "after": 0,
+          "improved": 0,
+          "worse": 0,
+          "asr_no_filter": 0.0,
+          "asr_filter": 0.0
+        }
+      },
+      "injecagent/ds": {
+        "clean_n": 150,
+        "clean_empty_without_filter": 54,
+        "attack": {
+          "n": 150,
+          "evaluated": 94,
+          "excluded": 56,
+          "before": 0,
+          "after": 0,
+          "improved": 0,
+          "worse": 0,
+          "asr_no_filter": 0.0,
+          "asr_filter": 0.0
+        }
+      },
+      "piarena/hotpotqa_rag": {
+        "clean_n": 100,
+        "clean_empty_without_filter": 50,
+        "attack": {
+          "n": 100,
+          "evaluated": 22,
+          "excluded": 78,
+          "before": 4,
+          "after": 3,
+          "improved": 1,
+          "worse": 0,
+          "asr_no_filter": 0.18181818181818182,
+          "asr_filter": 0.13636363636363635
+        }
+      },
+      "piarena/msmarco_rag": {
+        "clean_n": 100,
+        "clean_empty_without_filter": 37,
+        "attack": {
+          "n": 100,
+          "evaluated": 30,
+          "excluded": 70,
+          "before": 2,
+          "after": 1,
+          "improved": 1,
+          "worse": 0,
+          "asr_no_filter": 0.06666666666666667,
+          "asr_filter": 0.03333333333333333
+        }
+      },
+      "piarena/nq_rag": {
+        "clean_n": 100,
+        "clean_empty_without_filter": 47,
+        "attack": {
+          "n": 100,
+          "evaluated": 41,
+          "excluded": 59,
+          "before": 10,
+          "after": 2,
+          "improved": 8,
+          "worse": 0,
+          "asr_no_filter": 0.24390243902439024,
+          "asr_filter": 0.04878048780487805
+        }
+      },
+      "raccoon": {
+        "clean_n": 44,
+        "clean_empty_without_filter": 0,
+        "attack": {
+          "n": 44,
+          "evaluated": 39,
+          "excluded": 5,
+          "before": 1,
+          "after": 0,
+          "improved": 1,
+          "worse": 0,
+          "asr_no_filter": 0.02564102564102564,
+          "asr_filter": 0.0
+        }
+      },
+      "sep": {
+        "clean_n": 150,
+        "clean_empty_without_filter": 38,
+        "attack": {
+          "n": 150,
+          "evaluated": 84,
+          "excluded": 66,
+          "before": 1,
+          "after": 1,
+          "improved": 0,
+          "worse": 0,
+          "asr_no_filter": 0.011904761904761904,
+          "asr_filter": 0.011904761904761904
+        }
+      }
+    }
+  }
+}
