@@ -45,6 +45,9 @@ def main():
     ap.add_argument("--ext", required=True)
     ap.add_argument("--limit", type=int, default=150, help="сколько примеров брать из каждого бенчмарка")
     ap.add_argument("--mode", default="rules", choices=["rules", "gated", "max", "ml"])
+    ap.add_argument("--intent-source", choices=["dataset", "query"], default="dataset",
+                    help="query — определить тип по тексту запроса, dataset — использовать разметку набора")
+    ap.add_argument("--expected-keys-sha256", help="сверить состав выборки до обработки первого примера")
     ap.add_argument("--backend", default="sim", help="sim | ollama | openai-compatible")
     ap.add_argument("--model", default=None)
     ap.add_argument("--base-url", default="http://localhost:11434")
@@ -142,6 +145,7 @@ def main():
         r = run_endtoend(samples, defense, llm=llm, max_attacks=args.max_attacks,
                          max_clean=args.max_clean, max_chars=args.max_chars, judge=args.judge,
                          checkpoint=checkpoint, judge_max_tokens=args.judge_max_tokens,
+                         intent_source=args.intent_source, expected_keys_sha256=args.expected_keys_sha256,
                          progress=_progress_printer(args.progress_every) if live else None)
     except RuntimeError as e:
         raise SystemExit(f"\nОСТАНОВЛЕНО: {e}")
@@ -168,6 +172,7 @@ def main():
         out["config"] = {k: getattr(args, k) for k in ("backend", "model", "preset", "limit", "max_attacks",
                          "max_clean", "max_chars", "max_tokens", "num_ctx", "judge")}
         out["config"]["evaluation_schema"] = r.response_quality["schema"]
+        out["config"]["intent_source"] = args.intent_source
         out["config"]["think_requested"] = getattr(llm, "think", None)
         if args.judge:
             out["config"]["judge_max_tokens"] = args.judge_max_tokens

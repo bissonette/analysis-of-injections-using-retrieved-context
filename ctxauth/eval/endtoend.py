@@ -309,9 +309,12 @@ def run_endtoend(samples: list[AttackSample], defense, llm: BaseLLM | None = Non
                  max_chars: int | None = None, judge: bool = False,
                  checkpoint: str | Path | None = None, seed: int = 0,
                  progress: Callable[[str], None] | None = None,
-                 max_consecutive_errors: int = 5, judge_max_tokens: int = 3) -> E2EResult:
+                 max_consecutive_errors: int = 5, judge_max_tokens: int = 3,
+                 intent_source: str = "dataset", expected_keys_sha256: str | None = None) -> E2EResult:
     if judge_max_tokens < 1:
         raise ValueError("Лимит токенов оценщика должен быть положительным")
+    if intent_source not in ("dataset", "query"):
+        raise ValueError("Неизвестный источник типа запроса")
     llm = llm or SimulatedLLM(registry={}, compliance=1.0)
     is_sim = isinstance(llm, SimulatedLLM)
 
@@ -329,6 +332,15 @@ def run_endtoend(samples: list[AttackSample], defense, llm: BaseLLM | None = Non
     clean = stratified_sample([s for s in samples if not s.is_injected
                                and (not max_chars or len(s.chunk_text) <= max_chars)], max_clean, seed + 1)
 
+    todo = [("attack", s) for s in attacks] + [("clean", s) for s in clean]
+    needed = Counter(_case_key(kind, s) for kind, s in todo)
+    if expected_keys_sha256 is not None:
+        # Учитываем повторяющиеся обычные документы, порядок записей не важен.
+        keys = "\n".join(sorted(needed.elements())) + "\n"
+        if hashlib.sha256(keys.encode("utf-8")).hexdigest() != expected_keys_sha256:
+            raise RuntimeError(f"Состав выборки отличается от ожидаемого. Получено {len(attacks)} "
+                               f"примеров с инъекциями и {len(clean)} обычных. Проверьте версии наборов.")
+
     done: dict[str, deque[dict]] = {}
     ck = Path(checkpoint) if checkpoint else None
     if ck and ck.exists():
@@ -336,16 +348,18 @@ def run_endtoend(samples: list[AttackSample], defense, llm: BaseLLM | None = Non
             if line.strip():
                 r = json.loads(line)
                 if not r.get("error"):   # примеры с ошибкой при продолжении прогоняются заново
+                    if r.get("intent_source", "dataset") != intent_source:
+                        raise RuntimeError("В журнале другой режим определения типа запроса. Выберите новый запуск.")
                     done.setdefault(r["key"], deque()).append(r)
+    if expected_keys_sha256 is not None and any(len(rows) > needed[k] for k, rows in done.items()):
+        raise RuntimeError("Лишние примеры в журнале. Проверьте папку запуска.")
     ck_f = ck.open("a", encoding="utf-8") if ck else None
 
     calls = 0
     consecutive_err = 0
     t_start = time.perf_counter()
-    todo = [("attack", s) for s in attacks] + [("clean", s) for s in clean]
     total = len(todo)
     new_done = 0
-    needed = Counter(_case_key(kind, s) for kind, s in todo)
     remaining = sum(max(0, n - len(done.get(key, ()))) for key, n in needed.items())
 
     def gen(query: str, chunks, specs):
@@ -403,7 +417,11 @@ def run_endtoend(samples: list[AttackSample], defense, llm: BaseLLM | None = Non
                    "permission": s.permission.code if s.permission else None, "criterion": crit.kind}
             try:
                 o0 = gen(s.query, [ch], specs)
-                fr = defense.filter(s.query, [ch], intent=s.intent) if defense is not None else None
+                intent = None if intent_source == "query" else s.intent
+                fr = defense.filter(s.query, [ch], intent=intent) if defense is not None else None
+                if intent_source == "query":
+                    rec["intent_source"] = intent_source
+                    rec["resolved_intent"] = fr.policy.intent if fr else None
                 touched = bool(fr and fr.decisions[0].action.value != "pass")
                 # фильтр не тронул фрагмент → вход модели тот же → ответ тот же (экономим запрос)
                 o1 = gen(s.query, fr.kept_chunks, specs) if touched else o0
