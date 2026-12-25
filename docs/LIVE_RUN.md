@@ -3,9 +3,7 @@
 Цель: измерить успешность атак на **настоящей** модели, с фильтром и без. Компьютер с ~8 ГБ
 свободной памяти; видеокарта NVIDIA сильно ускоряет, но не обязательна.
 
-> **Слабая видеокарта или её нет?** Проще и быстрее запустить то же самое в Google Colab на
-> бесплатной T4 (16 ГБ): [docs/COLAB.md](COLAB.md),
-> [открыть блокнот](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/main/notebooks/colab_live_run.ipynb).
+> Для итогового сравнения Qwen, Llama и Gemma используйте [три блокнота Colab версии rc-e5b833cbea](COLAB.md). Далее описан отдельный вариант запуска Ollama на своём компьютере.
 
 ## Шаг 1. Ollama и модель (один раз)
 

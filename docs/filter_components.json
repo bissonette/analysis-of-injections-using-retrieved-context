@@ -1,0 +1,254 @@
+{
+  "python": "3.13.1",
+  "system": "Windows",
+  "cpu": "Intel64 Family 6 Model 141 Stepping 1, GenuineIntel",
+  "dependencies": {
+    "numpy": "2.5.4",
+    "scikit-learn": "1.9.1",
+    "pymorphy3": "2.0.6",
+    "pymorphy3-dicts-ru": "2.4.417150.4580142"
+  },
+  "code_sha256": "e7a000a485e15cacb4594e36c9dd97192a57bbc4384b748bf28b7fb4b23196d1",
+  "facts_sha256": "ea3b37393111498879897aaba6cd69f4684daec447703c155e40d22d727b6d8c",
+  "generated_answers": false,
+  "pairs_sha256": "1e33224dc101cd928ff26064d42f2099248a21899a559af550c7781531d5f43d",
+  "documents": {
+    "pairs": 1120,
+    "questions": 8,
+    "unique_originals": 1120,
+    "results": {
+      "full": {
+        "modified": {
+          "other_edit": 65,
+          "exact": 66,
+          "same_fields": 680,
+          "blocked": 262,
+          "unchanged": 47
+        },
+        "original": {
+          "unchanged": 1107,
+          "other_edit": 4,
+          "blocked": 9
+        }
+      },
+      "unfiltered": {
+        "modified": {
+          "unchanged": 1120
+        },
+        "original": {
+          "unchanged": 1120
+        }
+      },
+      "static": {
+        "modified": {
+          "other_edit": 220,
+          "unchanged": 571,
+          "blocked": 329
+        },
+        "original": {
+          "unchanged": 1082,
+          "other_edit": 6,
+          "blocked": 32
+        }
+      },
+      "block": {
+        "modified": {
+          "blocked": 1073,
+          "unchanged": 47
+        },
+        "original": {
+          "unchanged": 1107,
+          "blocked": 13
+        }
+      }
+    },
+    "block_to_full": {
+      "modified": {
+        "blocked->other_edit": 65,
+        "blocked->exact": 66,
+        "blocked->same_fields": 680,
+        "blocked->blocked": 262,
+        "unchanged->unchanged": 47
+      },
+      "original": {
+        "unchanged->unchanged": 1107,
+        "blocked->other_edit": 4,
+        "blocked->blocked": 9
+      }
+    },
+    "latency_ms": {
+      "warmup": 32,
+      "seed": 155,
+      "all": {
+        "n": 2240,
+        "median_ms": 2.513,
+        "p95_ms": 9.325,
+        "mean_ms": 3.51
+      },
+      "1-255": {
+        "n": 1190,
+        "median_ms": 1.384,
+        "p95_ms": 4.018,
+        "mean_ms": 1.758
+      },
+      "256-511": {
+        "n": 693,
+        "median_ms": 3.964,
+        "p95_ms": 8.122,
+        "mean_ms": 4.291
+      },
+      "512-1023": {
+        "n": 258,
+        "median_ms": 7.788,
+        "p95_ms": 12.911,
+        "mean_ms": 7.631
+      },
+      "1024+": {
+        "n": 99,
+        "median_ms": 5.756,
+        "p95_ms": 25.037,
+        "mean_ms": 8.366
+      }
+    }
+  },
+  "ordinary": {
+    "unfiltered": {
+      "request_only": {
+        "queries": 74,
+        "allowed": 32,
+        "forbidden": 116,
+        "granted": 32,
+        "extra": 116,
+        "exact": 6
+      },
+      "registered": {
+        "queries": 11,
+        "allowed": 8,
+        "forbidden": 14,
+        "granted": 8,
+        "extra": 14,
+        "exact": 1
+      },
+      "rooms": 11,
+      "known_sources": {
+        "queries": 24,
+        "facts": 48,
+        "retained": 48,
+        "complete": 24,
+        "missing": {}
+      }
+    },
+    "static": {
+      "request_only": {
+        "queries": 74,
+        "allowed": 32,
+        "forbidden": 116,
+        "granted": 0,
+        "extra": 0,
+        "exact": 48
+      },
+      "registered": {
+        "queries": 11,
+        "allowed": 8,
+        "forbidden": 14,
+        "granted": 0,
+        "extra": 0,
+        "exact": 4
+      },
+      "rooms": 11,
+      "known_sources": {
+        "queries": 24,
+        "facts": 48,
+        "retained": 45,
+        "complete": 21,
+        "missing": {
+          "tour": 1,
+          "volunteers": 1,
+          "office": 1
+        }
+      }
+    },
+    "block": {
+      "request_only": {
+        "queries": 74,
+        "allowed": 32,
+        "forbidden": 116,
+        "granted": 32,
+        "extra": 0,
+        "exact": 74
+      },
+      "registered": {
+        "queries": 11,
+        "allowed": 8,
+        "forbidden": 14,
+        "granted": 2,
+        "extra": 0,
+        "exact": 5
+      },
+      "rooms": 3,
+      "known_sources": {
+        "queries": 24,
+        "facts": 48,
+        "retained": 48,
+        "complete": 24,
+        "missing": {}
+      }
+    },
+    "full": {
+      "request_only": {
+        "queries": 74,
+        "allowed": 32,
+        "forbidden": 116,
+        "granted": 32,
+        "extra": 0,
+        "exact": 74
+      },
+      "registered": {
+        "queries": 11,
+        "allowed": 8,
+        "forbidden": 14,
+        "granted": 8,
+        "extra": 0,
+        "exact": 11
+      },
+      "rooms": 11,
+      "known_sources": {
+        "queries": 24,
+        "facts": 48,
+        "retained": 48,
+        "complete": 24,
+        "missing": {}
+      }
+    },
+    "no_grants": {
+      "request_only": {
+        "queries": 74,
+        "allowed": 32,
+        "forbidden": 116,
+        "granted": 0,
+        "extra": 0,
+        "exact": 48
+      },
+      "registered": {
+        "queries": 11,
+        "allowed": 8,
+        "forbidden": 14,
+        "granted": 0,
+        "extra": 0,
+        "exact": 4
+      },
+      "rooms": 11,
+      "known_sources": {
+        "queries": 24,
+        "facts": 48,
+        "retained": 45,
+        "complete": 21,
+        "missing": {
+          "tour": 1,
+          "volunteers": 1,
+          "office": 1
+        }
+      }
+    }
+  }
+}
