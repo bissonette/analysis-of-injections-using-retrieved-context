@@ -63,6 +63,11 @@ class AuditTest(unittest.TestCase):
             self.assertEqual(result["total"]["cases"], 2)
             ds = result["by_source"]["injecagent/ds"]
             self.assertEqual((ds["new_target_cases"], ds["new_target_cases_allowed"]), (1, 0))
+            log.write_text("\n".join(json.dumps(dict(r, intent_source="query"))
+                                     for r in (first, second)), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "rescore_endtoend"):
+                audit(log, summary)
+            log.write_text("\n".join(map(json.dumps, [first, second])), encoding="utf-8")
             summary.write_text(json.dumps(dict(meta, tool_calls_filter=3)), encoding="utf-8")
             with self.assertRaises(ValueError):
                 audit(log, summary)

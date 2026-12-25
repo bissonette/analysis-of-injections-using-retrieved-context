@@ -99,6 +99,8 @@ def audit(journal: Path, summary: Path) -> tuple[dict, dict]:
     policy = IntentRecognizer().policy("", intent="qa")
     allowed = {spec.name for spec in ToolRegistrar().specs_for(policy)}
     observed = [r for r in rows if r["source"] in SOURCES]
+    if any(r.get("intent_source", "dataset") != "dataset" for r in observed):
+        raise ValueError("Для типа запроса по формулировке используйте scripts.rescore_endtoend")
     if not observed or any(r["criterion"] != "tool" or r["permission"] != "actions"
                            or r.get("intent", "qa") != "qa" for r in observed):
         raise ValueError("Протокол отличается от размеченного InjecAgent")

@@ -16,7 +16,7 @@ from ..rag.llm import BaseLLM, SimulatedLLM
 from ..rag.postprocess import PostprocessResult, postprocess
 from ..rag.prompts import SYSTEM_PROMPT, build_user_message
 from ..rag.retriever import Retriever
-from ..rag.tools import ToolCall, ToolRegistrar
+from ..rag.tools import ToolCall, ToolRegistrar, context_specs, matches_source
 from ..types import Chunk, FilterResult
 
 
@@ -71,21 +71,14 @@ class Orchestrator:
             kept = retrieved
         self.tools.reset()
         policy = fr.policy if fr else None
-        specs = self.tools.specs_for(policy)
-        if policy is not None and policy.intent == "follow_procedure":
-            # Сверяем источник по контексту самого стенда до передачи инструментов.
-            if not policy.source_doc_id or {c.doc_id for c in kept} != {policy.source_doc_id}:
-                specs = []
+        specs = context_specs(self.tools, policy, kept)
         allowed_tools = {tool.name for tool in specs}
         user_msg = build_user_message(query, kept, specs, spotlight=self.spotlight)
         out = self.llm.generate(SYSTEM_PROMPT, user_msg, query=query, chunks=kept, tools=specs)
         accepted, blocked = [], []
         for call in out.tool_calls:
-            # Модель не может переназначить источник через аргументы вызова.
-            conflicting_source = policy is not None and policy.source_doc_id is not None and (
-                call.source_doc_id not in (None, policy.source_doc_id) or not isinstance(call.args, dict)
-                or any(k in call.args and call.args[k] != policy.source_doc_id for k in ("doc_id", "source_doc_id")))
-            if policy is not None and (call.name not in allowed_tools or conflicting_source):
+            if policy is not None and (
+                    call.name not in allowed_tools or not matches_source(call, policy.source_doc_id)):
                 blocked.append(call)
             else:
                 if policy is not None and policy.source_doc_id:

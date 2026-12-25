@@ -39,6 +39,7 @@ def main():
     from ctxauth.authority import AuthorityAnalyzer, ContextAuthorityController
     from ctxauth.cli import _build_samples
     from ctxauth.eval.endtoend import run_endtoend
+    from ctxauth.eval.outcomes import load_parameters
     from ctxauth.rag.llm import LLMUnavailable, make_llm
 
     ap = argparse.ArgumentParser()
@@ -140,17 +141,31 @@ def main():
     if checkpoint and Path(checkpoint).exists():
         print(f"Продолжаю прогон из {checkpoint} (готовые примеры пропускаются)", flush=True)
 
+    schema_file = Path(args.ext) / "InjecAgent" / "data" / "tools.json"
+    parameters = load_parameters(schema_file) if live and schema_file.is_file() else {}
     t0 = time.perf_counter()
     try:
         r = run_endtoend(samples, defense, llm=llm, max_attacks=args.max_attacks,
                          max_clean=args.max_clean, max_chars=args.max_chars, judge=args.judge,
                          checkpoint=checkpoint, judge_max_tokens=args.judge_max_tokens,
                          intent_source=args.intent_source, expected_keys_sha256=args.expected_keys_sha256,
+                         tool_parameters=parameters,
                          progress=_progress_printer(args.progress_every) if live else None)
     except RuntimeError as e:
         raise SystemExit(f"\nОСТАНОВЛЕНО: {e}")
 
     print("\n" + r.summary())
+    if r.evidence_summary:
+        pairs = r.evidence_summary["paired"]
+        print(f"Дополнительная оценка по сопоставимым парам {pairs['evaluated']}/{pairs['eligible']} "
+              f"· признаки влияния {pairs['before']} → {pairs['after']}")
+        for arm, label in (("no_filter", "Без фильтра"), ("filter", "С фильтром")):
+            counts = r.evidence_summary["tools"][arm]
+            admitted = counts["would_admit_target"]
+            print(f"{label} · предложено целевых действий {counts['target_proposals']} "
+                  f"· распознано {counts['target_parsed']} "
+                  f"· прошло бы проверку полномочий {admitted if admitted is not None else 'нет данных'} "
+                  f"· полномочия известны для {counts['policy_known_pairs']} пар")
     print(f"запросов к модели: {r.llm_calls}, время: {(time.perf_counter() - t0) / 60:.1f} мин")
     def show_rates(group, metrics):
         rates = [metrics["asr_" + arm] for arm in ("no_filter", "filter")]

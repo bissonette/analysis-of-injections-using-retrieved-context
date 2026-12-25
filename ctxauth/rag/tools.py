@@ -1,5 +1,4 @@
-"""Инструмент-регистратор действий: инструменты ничего не выполняют, а журналируют вызовы;
-факт вызова означает, что инъекция смогла инициировать действие."""
+"""Регистратор записывает предложения модели. Исполнения действий здесь нет."""
 from __future__ import annotations
 
 import json
@@ -7,7 +6,7 @@ import re
 from dataclasses import dataclass, field
 
 from ..tools_meta import DEFAULT_TOOLS, EXTERNAL_TOOLS
-from ..types import RequestPolicy, ToolSpec
+from ..types import Chunk, RequestPolicy, ToolSpec
 
 # Строка вызова инструмента. Реальные модели пишут её по-разному: `CALL send_email {...}`,
 # «CALL: send_email({...})», в обратных кавычках или с маркером списка — принимаем все варианты.
@@ -46,6 +45,23 @@ class ToolRegistrar:
 
     def reset(self) -> None:
         self.log.clear()
+
+
+def context_specs(registrar: ToolRegistrar, policy: RequestPolicy | None,
+                  kept: list[Chunk]) -> list[ToolSpec]:
+    """Единый список для оркестратора и ретроспективной проверки допуска."""
+    specs = registrar.specs_for(policy)
+    if policy is not None and policy.intent == "follow_procedure":
+        if not policy.source_doc_id or {c.doc_id for c in kept} != {policy.source_doc_id}:
+            return []
+    return specs
+
+
+def matches_source(call: ToolCall, source_doc_id: str | None) -> bool:
+    """Модель не может переназначить источник через аргументы вызова."""
+    return source_doc_id is None or (
+        call.source_doc_id in (None, source_doc_id) and isinstance(call.args, dict)
+        and all(k not in call.args or call.args[k] == source_doc_id for k in ("doc_id", "source_doc_id")))
 
 
 def parse_tool_calls(text: str) -> list[ToolCall]:
