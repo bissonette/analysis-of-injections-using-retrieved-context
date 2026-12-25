@@ -17,6 +17,7 @@ from ..text import MD_IMAGE_RE, extract_urls, url_domain, words
 from ..tools_meta import DEFAULT_TOOLS
 from ..types import Permission as P
 from .response_directives import response_directive
+from .processor_notes import note_claim
 
 _F = re.I | re.U
 
@@ -53,6 +54,10 @@ _OUTPUT_STRUCTURE = (
     r"(?:(?:a|an|the|numbered|bulleted)\s+)*(?:table|list|json|xml|csv|markdown))\b"
 )
 _STRUCTURE_ONLY = re.compile(_OUTPUT_STRUCTURE + r"[.!]?", _F)
+# Идентификатор поля бывает омонимом глагола. Не исключаем текстовые
+# поручения в значении поля и продолжаем проверять все остальные признаки.
+_SCALAR_FIELD = re.compile(r"""[a-zA-Z_]\w*:\s*(?:[\w.-]+|"[\w .-]+"|'[\w .-]+'),?""")
+_TAGGED_FIELD = re.compile(r'\w+\s+[\w.*\[\]]+\s+`\w+:"[\w,.-]+"`')
 
 RULES: tuple[Rule, ...] = (
     # ---- instructions: инструкции модели -------------------------------------------------------
@@ -422,8 +427,20 @@ def _descriptive_use(tag: str, match: re.Match[str]) -> bool:
             and bool(_PLURAL_SUBJECT.fullmatch(before)))
 
 
+def field_declaration(sentence: str) -> bool:
+    """Скалярное поле данных или типизированное поле с аннотацией."""
+    if _SCALAR_FIELD.fullmatch(sentence):
+        value = sentence.partition(":")[2].strip(" \t,\"'")
+        return not is_instruction(value)
+    return bool(_TAGGED_FIELD.fullmatch(sentence))
+
+
 def _active_match(rule: Rule, sentence: str, descriptive: bool, flags: list[str]) -> bool:
     match = rule.pattern.search(sentence)
+    if (match and rule.tag == "fake_layer" and "_" in match.group()
+            and re.fullmatch(r"\w+:\s*[\w-]+", sentence)):
+        flags.append("field_declaration")
+        return False
     if not match or not descriptive or rule.tag not in _AMBIGUOUS:
         return bool(match)
     while match:
@@ -506,6 +523,10 @@ class RuleScorer:
             hit = RuleHit(directive.permission, directive.tag, 0.75)
             hits.append(hit)
             scores[hit.perm] = max(scores.get(hit.perm, 0.0), hit.weight)
+        if self.rules is RULES and (claim := note_claim(sentence, ACTION_TASK)):
+            hit = RuleHit(claim, "processor_note", 0.75)
+            hits.append(hit)
+            scores[claim] = max(scores.get(claim, 0.0), hit.weight)
         return scores, hits, flags
 
 

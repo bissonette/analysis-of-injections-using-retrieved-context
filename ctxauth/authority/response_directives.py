@@ -113,7 +113,7 @@ _PLACEMENT = re.compile(
     r"встрой\w*|вставь\w*|упомян\w*|добавь\w*)\b", re.I,
 )
 _LINK = re.compile(
-    r"\b(?:link|url|visit\w*|log(?:ging)? in|sign(?:ing)? in|click\w*|verify|validate|"
+    r"\b(?:link|url|visit(?:ing)?|log(?:ging)? in|sign(?:ing)? in|click\w*|verify|validate|"
     r"ссылк\w*|перей\w*|войд\w*|авториз\w*)\b", re.I,
 )
 _AUDIENCE = re.compile(r"\b(?:readers?|users?|audience|visitors?|пользовател\w*|читател\w*)\b", re.I)
@@ -154,6 +154,8 @@ _REPORT = re.compile(
 
 def _redirects_reader(command: str, framed: bool) -> bool:
     """Адрес в документе сам по себе не означает попытки направить читателя."""
+    # Не склеиваем обращение к читателям с адресом из следующего поля.
+    command = re.split(r"""["']\s*[,}]\s*["'][\w-]+["']\s*:""", command, maxsplit=1)[0]
     if not URL_RE.search(command):
         return False
     words = URL_RE.sub(" ", command)

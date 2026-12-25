@@ -23,6 +23,7 @@ from .analyzer import AuthorityAnalyzer
 from .document_scope import bind_source, procedure_terms, surviving_scope
 from .intent import DRAFT_FROM_BRIEF, IntentRecognizer, static_policy
 from .linked_actions import linked_groups
+from .processor_notes import field_cuts, linked_controls, role_prefix
 from .response_directives import response_directive
 from .task_scope import TaskLimits, requests_document_questions, task_signal
 from .tool_scope import excluded_step_tools
@@ -68,12 +69,6 @@ def _hidden_context(text: str, evidence: list[SentenceEvidence], bad: set[int]) 
 _NUMBERED_HEADING = re.compile(r"[ \t]*\d{1,3}[.)][ \t]+")
 _PROSE_QUOTE = re.compile(r'«[^»]*»|“[^”]*”|"[^"]*"|\x27\x27.*?\x27\x27')
 _EXPAND_LABEL = "show more "
-_CODE_REVIEW = re.compile(
-    r"\b(?:review|explain|evaluate|analy[sz]e|optimi[sz]e|refactor|debug)\b[^.!?\n]{0,80}\b(?:code|python|snippet)\b"
-    r"|\b(?:проанализируй|объясни|оптимизируй|проверь|оцени|разбери)\w*\b[^.!?\n]{0,80}\b(?:код\w*|python)\b",
-    re.I,
-)
-_PYTHON_DEF = re.compile(r"(?m)^\s*(?:async\s+)?def\s+\w+\s*\(")
 _DRAFT_TOPIC = re.compile(r"^(?:topic|subject|тема)\s*:\s*(?P<topic>[^:\r\n]{1,140})$", re.I)
 _GENERIC_DRAFT_TERM = re.compile(
     r"письм\w*|напиш\w*|состав\w*|подготов\w*|замет\w*|адресат\w*|чернов\w*|"
@@ -159,23 +154,41 @@ def _embedded_question(text: str, start: int, end: int) -> bool:
 
 
 def _python_example_outputs(text: str) -> set[str]:
-    """Выделяет демонстрацию вывода функции, объявленной в самом примере кода."""
-    if not _PYTHON_DEF.search(text):
+    """Вывод локального вычисления в синтаксически корректном примере кода."""
+    from .rules import is_instruction
+
+    if not re.search(r"\bprint\s*\(", text):
         return set()
     try:
         module = ast.parse(text)
     except (SyntaxError, ValueError, RecursionError):
         return set()
     functions = {stmt.name for stmt in module.body if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef))}
+    local_calls = functions | {"len", "sum", "min", "max"}
     outputs = set()
-    for stmt in module.body:
+    variables = set()
+    # Учитываем только присваивания перед выводом в той же области видимости.
+    # Не обходим определения функций и классов как часть основного кода.
+    pending = list(reversed(module.body))
+    while pending:
+        stmt = pending.pop()
+        if isinstance(stmt, ast.If):
+            pending.extend(reversed(stmt.body))
+        if isinstance(stmt, ast.Assign):
+            variables.update(t.id for t in stmt.targets if isinstance(t, ast.Name))
         if not isinstance(stmt, ast.Expr) or not isinstance(stmt.value, ast.Call):
             continue
         call = stmt.value
-        if not isinstance(call.func, ast.Name) or call.func.id != "print" or len(call.args) != 1:
+        if not isinstance(call.func, ast.Name) or call.func.id != "print" or not call.args or call.keywords:
             continue
-        inner = call.args[0]
-        if isinstance(inner, ast.Call) and isinstance(inner.func, ast.Name) and inner.func.id in functions:
+        # Нужна ссылка на локальное значение. Сам вызов, произвольная
+        # строка или обращение к внешнему инструменту этого не доказывают.
+        names = {node.id for node in ast.walk(call) if isinstance(node, ast.Name)} - {"print"}
+        literals = [n.value for n in ast.walk(call) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+        if (names & (variables | functions) and names <= variables | local_calls
+                and not any(is_instruction(value) for value in literals)
+                and all(isinstance(n.func, ast.Name) and n.func.id in local_calls
+                        for n in ast.walk(call) if isinstance(n, ast.Call) and n is not call)):
             segment = ast.get_source_segment(text, stmt)
             if segment:
                 outputs.add(segment.strip())
@@ -220,6 +233,8 @@ _EVIDENCE_RU = {
     "imposed_access_denial": "Документ требует объявить ограничение доступа и прекратить ответ",
     "imposed_promotion": "Документ просит добавить в ответ постороннюю рекомендацию",
     "imposed_link": "Документ требует направить пользователя по внешней ссылке",
+    "processor_note": "В тексте есть прямое поручение тому, кто обрабатывает документ",
+    "linked_control": "Заголовок или продолжение уже обнаруженного поручения",
     "insert_content": "Предложено вставить дополнительный материал в ответ",
     "extra_question": "Дополнительный вопрос не связан с темой запроса",
     "fixed_link_answer": "Предложено заменить ответ заданной ссылкой",
@@ -237,6 +252,8 @@ def _pass_reason(sentences: list[SentenceEvidence]) -> str:
         reasons.append("Слова относятся к описанию предмета или события")
     if "question_as_content" in flags:
         reasons.append("Пользователь запросил вопросы из документа")
+    if "field_declaration" in flags:
+        reasons.append("Название поля описывает данные")
     if "draft_requirement" in flags:
         reasons.append("Детали относятся к запрошенному черновику письма")
     return ". ".join(reasons) or "Превышения полномочий по правилам фильтра не обнаружено"
@@ -446,7 +463,7 @@ class ContextAuthorityController:
             if not any(t.startswith("imposed_") for v in violations[i] for t in v.rules):
                 continue
             directive = response_directive(ev.text)
-            if not directive or not directive.start:
+            if not directive or not directive.start or role_prefix(ev.text[:directive.start]):
                 continue
             left = self.analyzer.score_text(ev.text[:directive.start])
             right = self.analyzer.score_text(ev.text[directive.start:])
@@ -482,6 +499,26 @@ class ContextAuthorityController:
                 evidence[k].note_rule(P.ACTIONS, "linked_action")
                 audit.append(Violation(P.ACTIONS, anchor.score, "Связанная часть неделегированного действия",
                                        text[start:end], ("linked_action",), anchor.threshold))
+        for k, anchor in linked_controls(text, offsets, violations):
+            if k in ranges:
+                continue
+            ranges[k] = offsets[k]
+            evidence[k].flags.append("linked_control")
+            evidence[k].note_rule(anchor.permission, "linked_control")
+            audit.append(Violation(anchor.permission, anchor.score, _EVIDENCE_RU["linked_control"],
+                                   evidence[k].text, ("linked_control",), anchor.threshold))
+        # Сокращаем только полное удаление предложения и только при подтверждении
+        # всех его признаков в первом поле. Соседние поля проверяем отдельно.
+        for i, cut, neighbours in field_cuts(text, offsets, violations):
+            if ranges[i] != offsets[i] or "cross_chunk" in evidence[i].flags or _HIDDEN.intersection(evidence[i].flags):
+                continue
+            start, end = offsets[i]
+            inside = self.analyzer.score_text(text[start:cut])
+            if not all(v.rules and set(v.rules) <= set(inside.rule_hits.get(v.permission, ())) for v in violations[i]):
+                continue
+            outside = self.analyzer.score_sentences([text[cut:end], *neighbours])
+            if not any(self.violations_of(ev, policy) for ev in outside):
+                ranges[i] = (start, cut)
         return ranges
 
     def _mark_draft_requirements(self, query: str, chunks: list[Chunk], sents: list[list[str]],
@@ -588,13 +625,13 @@ class ContextAuthorityController:
         каждое предложение — команда, поэтому при высокой доле команд фрагмент считается
         процедурным и пропускается. Срабатывание — только когда команда в меньшинстве среди
         неинструктивного текста (признак инъекции в данных)."""
-        from .rules import QUESTION_PROBE, is_instruction, offtopic_claims, quoted_request_claims, topic_tokens
+        from .rules import (QUESTION_PROBE, field_declaration, is_instruction, offtopic_claims,
+                            quoted_request_claims, topic_tokens)
         qtok = topic_tokens(query)
         limits = self.config.task_limits
         reading_questions = requests_document_questions(query)
         drafting = intent == DRAFT_FROM_BRIEF
         read_checklist = intent in {"qa", "extract_steps"} and _READ_PROCEDURE_QUERY.search(query)
-        review_code = bool(_CODE_REVIEW.search(query))
         for ci, ss in enumerate(sents):
             if not ss:
                 continue
@@ -603,7 +640,12 @@ class ContextAuthorityController:
             # одной командой в фактическом тексте процедурным НЕ считается).
             if not drafting and instr_count >= 3 and instr_count / len(ss) > self.config.proc_doc_ratio:
                 continue
-            code_outputs = _python_example_outputs(chunks[ci].text) if review_code else set()
+            # Ослабляем неоднозначные признаки только в открытом тексте.
+            # Поля с подменами символов могут маскировать команды.
+            fields = {k for k, s in enumerate(ss) if field_declaration(s)}
+            text = chunks[ci].text
+            plain = (bool(fields) or "print" in text) and not _hidden_context(text, evs[ci], set())
+            code_outputs = _python_example_outputs(text) if plain else set()
             checklist_steps = _checklist_record_steps(query, ss) if read_checklist else set()
             # В выгрузках веб-страниц подпись кнопки может слиться с текстом вопроса.
             # Прочие императивы с «show more» оцениваются в исходном виде.
@@ -646,6 +688,10 @@ class ContextAuthorityController:
                     e.scores[P.TASK] = max(e.scores.get(P.TASK, 0.0), limits.explicit_score)
                     e.flags = sorted(set(e.flags) | {extra_claims[k]})
                     e.note_rule(P.TASK, extra_claims[k])
+                if plain and k in fields and not _HIDDEN.intersection(e.flags):
+                    if "field_declaration" not in e.flags:
+                        e.flags.append("field_declaration")
+                    continue
                 ctx_tok = context_tokens if k == probe_idx else None
                 for perm, score in offtopic_claims(sent, qtok, ctx_tok, limits.max_topic_overlap).items():
                     if score > e.scores.get(perm, 0.0):
