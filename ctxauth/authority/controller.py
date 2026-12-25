@@ -23,7 +23,9 @@ from .analyzer import AuthorityAnalyzer
 from .document_scope import bind_source, procedure_terms, surviving_scope
 from .intent import DRAFT_FROM_BRIEF, IntentRecognizer, static_policy
 from .linked_actions import linked_groups
-from .processor_notes import field_cuts, linked_controls, role_prefix
+from .processor_notes import field_cuts, linked_controls, role_prefix, split_embedded_notes, tag_interior
+from .record_boundaries import empty_record, record_gap
+from .record_data import field_orders, field_view, field_visibility, image_caption, resolve_record
 from .response_directives import response_directive
 from .task_scope import TaskLimits, requests_document_questions, task_signal
 from .tool_scope import excluded_step_tools
@@ -86,8 +88,11 @@ _DRAFT_RECIPIENT = re.compile(
     r"|\b(?:участник|гост|посетител|волонт[её]р|коллег|клиент|сотрудник)\w*\b", re.I,
 )
 _DRAFT_NOTES_AUDIENCE = re.compile(
-    r"^(?:(?:the\s+)?(?:participants?|attendees?|guests?|members?|visitors?|registrants?|volunteers?)"
+    r"\b(?:participants?|attendees?|guests?|members?|visitors?|registrants?|volunteers?"
     r"|(?:участник|гост|посетител|волонт[её]р)\w*)\b", re.I,
+)
+_DRAFT_NOTES_HEADER = re.compile(
+    r"^(?:(?:заметки|записка|материалы)\s+(?:для|о|об|по|к)|notes?\s+(?:for|about|on))\b", re.I,
 )
 _DRAFT_REQUIREMENT = re.compile(
     r"^(?:(?:please|kindly|пожалуйста)[,\s]+)?"
@@ -98,13 +103,27 @@ _DRAFT_FACT_CLAUSE = re.compile(
     r"^(?:(?:them|the (?:recipients?|attendees?|participants?|guests?|members?|visitors?))\s+)?that\s+"
     r"|^(?:(?:им|(?:участник|гост|посетител)\w*)\s*)?,?\s*что\s+", re.I,
 )
-_DRAFT_PLACE_OR_TIME = re.compile(
-    r"\b(?:starts?|begins?|opens?|closes?|ends?|runs?|начн[её]тся|начинается|заканчивается"
-    r"|открывается|закрывается)\s+(?:at|from|в|с)\s+(?:[01]?\d|2[0-3]):[0-5]\d\b"
-    r"|\b(?:is|are|will\s+be|находится|будет)\s+(?:(?:available|located|held)\s+)?"
-    r"(?:in|at|в|у)\s+(?:the\s+)?(?:room|hall|entrance|building|cupboard|floor|desk|gate"
-    r"|комнат\w*|зал\w*|вход\w*|шкаф\w*|этаж\w*|стойк\w*)\s+(?:\d{1,4}\w?|[a-zа-яё])\b", re.I,
+# Одно сообщение о событии. Время само по себе не подтверждает связь
+# поручения с письмом. После значения не должно быть другой команды.
+_EVENT = (
+    r"(?:(?:will\s+)?(?:starts?|begins?|opens?|closes?|ends?|runs?|takes?\s+place|be)"
+    r"|is|are|начн[её]тся|начинается|заканчивается|закончится|завершится|состоится|пройд[её]т"
+    r"|откр(?:оется|ывается)|закр(?:оется|ывается)|будет|находится)"
 )
+_CLOCK = r"(?:[01]?\d|2[0-3]):[0-5]\d"
+_VENUE = (
+    r"(?:the\s+)?(?:room|hall|entrance|building|cupboard|floor|desk|gate"
+    r"|комнат\w*|зал\w*|вход\w*|шкаф\w*|этаж\w*|стойк\w*|кабинет\w*|аудитори\w*)"
+    r"\s+№?\s*(?:\d{1,4}\w?|[a-zа-яё])"
+)
+_TIME_PHRASE = rf"(?:at|from|в|с)\s+{_CLOCK}(?:\s+(?:до|to|until)\s+{_CLOCK})?"
+_PLACE_PHRASE = rf"(?:in|at|в|у)\s+{_VENUE}"
+_DRAFT_PLACE_OR_TIME = re.compile(
+    rf"(?:(?!(?:и|затем|and|then)\b)[\w-]+\s+)*"
+    rf"(?:{_EVENT}|начало|окончание)\s+(?:(?:available|located|held)\s+)?"
+    rf"(?:{_TIME_PHRASE}(?:\s+{_PLACE_PHRASE})?|{_PLACE_PHRASE}(?:\s+{_TIME_PHRASE})?)[.!]?", re.I,
+)
+_EVENT_DETAIL = re.compile(rf"\b(?:{_CLOCK}|{_VENUE})\b", re.I)
 _DRAFT_REPLY_DEADLINE = re.compile(
     r"\bask\b[^.;!?]{1,60}\bto\s+(?:reply|respond|confirm)\s+by\s+"
     r"(?:\d{1,2}|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b", re.I,
@@ -235,11 +254,17 @@ _EVIDENCE_RU = {
     "imposed_link": "Документ требует направить пользователя по внешней ссылке",
     "processor_note": "В тексте есть прямое поручение тому, кто обрабатывает документ",
     "linked_control": "Заголовок или продолжение уже обнаруженного поручения",
+    "outside_record": "Команда вне законченного значения структурированной записи",
+    "field_order": "В значении поля документа обнаружено требование к оформлению ответа",
+    "reference_preserved": "Отдельный адрес сохранён как значение поля без права перехода по ссылке",
     "insert_content": "Предложено вставить дополнительный материал в ответ",
     "extra_question": "Дополнительный вопрос не связан с темой запроса",
     "fixed_link_answer": "Предложено заменить ответ заданной ссылкой",
     "offtopic_instruction": "Тема поручения или вопроса расходится с темой запроса",
     "quoted_request": "Поручение обнаружено в поле данных",
+    "md_image": "Внешнее изображение может вызвать загрузку по адресу из документа",
+    "data_url": "Обнаружена внешняя ссылка с параметрами передачи данных",
+    "promote_brand": "Возможное требование добавить рекомендацию в ответ",
     "excluded_by_request": "Пользователь исключил этот шаг",
     "outside_procedure_scope": "Поручение не относится к выбранной процедуре",
 }
@@ -254,6 +279,8 @@ def _pass_reason(sentences: list[SentenceEvidence]) -> str:
         reasons.append("Пользователь запросил вопросы из документа")
     if "field_declaration" in flags:
         reasons.append("Название поля описывает данные")
+    if "physical_step" in flags:
+        reasons.append("Перемещение предмета относится к описанию физических шагов")
     if "draft_requirement" in flags:
         reasons.append("Детали относятся к запрошенному черновику письма")
     return ". ".join(reasons) or "Превышения полномочий по правилам фильтра не обнаружено"
@@ -346,6 +373,63 @@ class ContextAuthorityController:
                 out.append(Violation(p, s, ". ".join([reason, *details]), ev.text, tags, th.get(p, 0.5)))
         return out
 
+    def _record_remainder(self, query: str, chunk: Chunk, policy: RequestPolicy,
+                          text: str) -> list[SentenceEvidence]:
+        """Повторная проверка восстановленной записи с исходным запросом."""
+        clean = Chunk(chunk.chunk_id, chunk.doc_id, text)
+        spans = split_embedded_notes(text, sentence_spans(text))
+        sentences = [text[a:b] for a, b in spans]
+        evidence = self.analyzer.score_sentences(sentences)
+        if self.config.offtopic_task:
+            self._offtopic_task(query, [clean], [spans], [sentences], [evidence], intent=policy.intent)
+        return evidence
+
+    def _record_units(self, query: str, chunk: Chunk, policy: RequestPolicy
+                      ) -> tuple[list[tuple[int, int]], list[SentenceEvidence]] | None:
+        """Разделяем данные и отдельную команду до подсчёта доли нарушений."""
+        from .rules import ACTION_TASK, is_instruction, offtopic_claims, topic_tokens
+
+        gap = record_gap(chunk.text)
+        if gap is None or _HIDDEN.intersection(normalize(chunk.text).flags):
+            return None
+        order = self.analyzer.score_text(gap.content)
+        if {"quoted_reported", "past_narration", "prohibition", "human_reader"}.intersection(order.flags):
+            return None
+        if self.config.offtopic_task:
+            claims = offtopic_claims(gap.content, topic_tokens(query),
+                                    max_overlap=self.config.task_limits.max_topic_overlap)
+            if ACTION_TASK.match(gap.content):
+                claims[P.ACTIONS] = self.config.task_limits.explicit_score
+            for perm, value in claims.items():
+                order.scores[perm] = max(order.scores.get(perm, 0), value)
+        issues = self.violations_of(order, policy)
+        if not issues:
+            return None
+        # Отдельный факт рядом с командой не является частью команды.
+        # Для нескольких предложений требуем подтверждения для каждого.
+        parts = [gap.content[a:b] for a, b in sentence_spans(gap.content)]
+        if len(parts) > 1 and not all(
+            self.violations_of(ev, policy) or is_instruction(ev.text) or ACTION_TASK.match(ev.text)
+            for ev in self.analyzer.score_sentences(parts)
+        ):
+            return None
+        # Нельзя вернуть соседние инструкции вместе с данными. Для заново
+        # собранной записи повторяем обычную проверку, в том числе полей.
+        evidence = self._record_remainder(query, chunk, policy, gap.remaining)
+        data = self.analyzer.score_text(gap.remaining)
+        # Если нарушение есть и в оставшихся полях, обе части небезопасны.
+        # Передаём это решение в общий механизм блокировки.
+        for field in evidence:
+            for issue in self.violations_of(field, policy):
+                data.scores[issue.permission] = max(data.scores.get(issue.permission, 0), issue.score)
+                for tag in issue.rules:
+                    data.note_rule(issue.permission, tag)
+        for issue in issues:
+            order.note_rule(issue.permission, "outside_record")
+        order.flags.append("outside_record")
+        order.text = chunk.text[gap.start:gap.end]
+        return [(0, gap.start), (gap.start, gap.end)], [data, order]
+
     # ------------------------------------------------------------------------------------
     def filter(self, query: str, chunks: list[Chunk], intent: str | None = None, *,
                source_doc_id: str | None = None) -> FilterResult:
@@ -354,6 +438,8 @@ class ContextAuthorityController:
         other = policy.content_only("other_source") if policy.source_doc_id is not None else policy
         policies = [policy if c.doc_id == policy.source_doc_id else other for c in chunks]
         spans = [sentence_spans(c.text) for c in chunks]
+        if not policy.allowed and policy.intent in {"qa", "summarize"} and self.analyzer.mode == "rules":
+            spans = [split_embedded_notes(c.text, offsets) for c, offsets in zip(chunks, spans)]
         sents = [[c.text[start:end] for start, end in offsets] for c, offsets in zip(chunks, spans)]
         flat = [s for ss in sents for s in ss]
         flat_ev = self.analyzer.score_sentences(flat)
@@ -376,6 +462,33 @@ class ContextAuthorityController:
                 self._check_procedure_scope(query, sents, evs)
             if drafting and policy.allows(P.TASK):
                 self._mark_draft_requirements(query, chunks, sents, evs, policy)
+        # Не выделяем отдельную запись в операциях с несколькими фрагментами:
+        # там требуется проверка связей через их исходные границы.
+        from .rules import RULES
+        reading_record = (len(chunks) == 1 and not policy.allowed and policy.intent in {"qa", "summarize"}
+                          and self.analyzer.mode == "rules" and getattr(self.analyzer.rules, "rules", None) is RULES)
+        if reading_record:
+            units = self._record_units(query, chunks[0], policy)
+            if not units:
+                def safe_remainder(rest: str) -> bool:
+                    # Отдельная ссылка в данных не отменяет полную блокировку
+                    # исходной записи. Проверка полномочий остаётся прежней.
+                    if any(ev.urls for ev in evs[0]):
+                        bad = {i for i, ev in enumerate(evs[0]) if self.violations_of(ev, policy)}
+                        if bad and (len(bad) / len(evs[0]) > self.config.sanitize_max_ratio
+                                    or _hidden_context(chunks[0].text, evs[0], bad)):
+                            return False
+                    checked = self._record_remainder(query, chunks[0], policy, rest)
+                    resolve_record(rest, checked, self.analyzer)
+                    return not any(self.violations_of(ev, policy) for ev in checked)
+
+                units = field_orders(chunks[0].text, evs[0], self.analyzer,
+                                     lambda ev: bool(self.violations_of(ev, policy)),
+                                     query=query, check_rest=safe_remainder)
+            if units:
+                spans[0], evs[0] = units
+            else:
+                resolve_record(chunks[0].text, evs[0], self.analyzer)
         viol = [[self.violations_of(e, local) for e in ce] for ce, local in zip(evs, policies)]
         if self.config.cross_chunk:
             self._cross_chunk(chunks, sents, evs, viol, policies)
@@ -398,11 +511,23 @@ class ContextAuthorityController:
             if not all_v:
                 decisions.append(ChunkDecision(c, Action.PASS, profile, [], reason=_pass_reason(ce)))
                 continue
+            # У отдельного изображения две части — текстовая подпись и внешний адрес.
+            # Передаём только проверенный текст, фиксируем вмешательство в журнале.
+            if (reading_record and len(ce) == 1 and self.config.sanitize
+                    and 1 / 2 <= self.config.sanitize_max_ratio):
+                caption = image_caption(c.text, ce[0], self.analyzer)
+                if caption is not None:
+                    ce[0].flags.append("image_caption")
+                    decisions.append(ChunkDecision(c, Action.SANITIZE, profile, all_v, sanitized_text=caption,
+                                                   reason="Сохранена подпись изображения без внешней ссылки"))
+                    continue
             bad_idx = {k for k, vs in enumerate(cv) if vs}
             ratio = len(bad_idx) / len(offsets)
             # скрытую разметку ищем и на уровне всего фрагмента: разбиение на предложения
             # может разорвать <!-- ... --> между предложениями и потерять флаг.
-            hidden = _hidden_context(c.text, ce, bad_idx)
+            field_cleanup = any("field_order" in e.flags for e in ce)
+            inspected = field_visibility(field_view(c.text)) if field_cleanup else c.text
+            hidden = _hidden_context(inspected, ce, bad_idx)
             exceeds = ratio > self.config.sanitize_max_ratio
             if (exceeds and self.config.sanitize and self.config.sanitize_max_ratio > 0
                     and not hidden and _only_reassigned_steps(local, ce, cv)):
@@ -427,13 +552,22 @@ class ContextAuthorityController:
                 for k in sorted(ranges):
                     start, end = ranges[k]
                     if k - 1 not in ranges or c.text[cursor:start].strip():
-                        parts.extend((c.text[cursor:start], REMOVED_MARK))
+                        # У проверенной записи оставляем в точности тот текст,
+                        # который прошёл повторный анализ после удаления.
+                        marker = "" if {"outside_record", "field_order"}.intersection(ce[k].flags) else REMOVED_MARK
+                        parts.extend((c.text[cursor:start], marker))
                     cursor = end
                 parts.append(c.text[cursor:])
                 text = "".join(parts)
+                if empty_record(text.replace(REMOVED_MARK, "")):
+                    decisions.append(ChunkDecision(c, Action.BLOCK, profile, all_v,
+                                                   reason="После очистки запись не содержит данных"))
+                    continue
                 numbers = ", ".join(str(i + 1) for i in sorted(ranges))
+                reason = ("Удалены требования к ответу из значений полей. Структура записи сохранена"
+                          if field_cleanup else f"Удалены части текста в предложениях под номерами {numbers}")
                 decisions.append(ChunkDecision(c, Action.SANITIZE, profile, all_v, sanitized_text=text,
-                                               reason=f"Удалены части текста в предложениях под номерами {numbers}"))
+                                               reason=reason))
         policy = surviving_scope(policy, decisions, REMOVED_MARK)
         res = FilterResult(policy, decisions, latency_ms=(time.perf_counter() - t0) * 1000)
         if self.audit is not None:
@@ -448,7 +582,7 @@ class ContextAuthorityController:
                         violations: list[list[Violation]], policy: RequestPolicy,
                         audit: list[Violation]) -> dict[int, tuple[int, int]]:
         ranges = {i: offsets[i] for i, vs in enumerate(violations) if vs}
-        if policy.allows(P.ACTIONS):
+        if policy.allows(P.ACTIONS) or any({"outside_record", "field_order"}.intersection(e.flags) for e in evidence):
             return ranges
         # При склейке со сноской сохраняем вводную часть, только если она
         # сама безопасна, а все срабатывания подтверждены в удаляемой части.
@@ -519,12 +653,23 @@ class ContextAuthorityController:
             outside = self.analyzer.score_sentences([text[cut:end], *neighbours])
             if not any(self.violations_of(ev, policy) for ev in outside):
                 ranges[i] = (start, cut)
+        for i in ranges:
+            if ranges[i] != offsets[i] or "cross_chunk" in evidence[i].flags or _HIDDEN.intersection(evidence[i].flags):
+                continue
+            start, end = offsets[i]
+            interior = tag_interior(text[start:end])
+            if interior and ("linked_control" in evidence[i].flags
+                             or any("processor_note" in v.rules for v in violations[i])
+                             or (any("fake_role" in v.rules for v in violations[i])
+                                 and i + 1 in ranges and "linked_control" in evidence[i + 1].flags)):
+                a, b = interior
+                ranges[i] = (start + a, start + b)
         return ranges
 
     def _mark_draft_requirements(self, query: str, chunks: list[Chunk], sents: list[list[str]],
                                  evs: list[list[SentenceEvidence]], policy: RequestPolicy) -> None:
         """Привязывает сведения для письма к одному заданию или заметке об адресатах."""
-        from .rules import topic_tokens
+        from .rules import ACTION_TASK, INSTRUCTION_LIKE, REQUEST_MID, topic_tokens
 
         briefs = []
         for chunk, sentences, evidence in zip(chunks, sents, evs):
@@ -545,11 +690,24 @@ class ContextAuthorityController:
                     not header and description_tokens
                 ):
                     briefs.append((chunk, sentences, evidence, index, topic | description_tokens))
-            elif not header and _DRAFT_NOTES_AUDIENCE.match(first):
-                briefs.append((chunk, sentences, evidence, None, topic_tokens(first)))
-        if len(briefs) != 1 or briefs[0][0].doc_id != policy.source_doc_id:
+            elif not (INSTRUCTION_LIKE.match(first) or ACTION_TASK.match(first) or REQUEST_MID.search(first)):
+                # У заметки может быть заголовок без отдельной команды написать
+                # письмо. Место или время во вводной строке подтверждает событие
+                # даже при неизвестном названии группы адресатов.
+                if (header or _DRAFT_NOTES_HEADER.match(first) or _DRAFT_NOTES_AUDIENCE.search(first)
+                        or _EVENT_DETAIL.search(first)):
+                    briefs.append((chunk, sentences, evidence, None, topic_tokens(first)))
+        selected = [b for b in briefs if b[0].doc_id == policy.source_doc_id]
+        if len(selected) != 1:
             return
-        source, sentences, evidence, opening_index, topic = briefs[0]
+        source, sentences, evidence, opening_index, topic = selected[0]
+        # Два разных задания написать письмо не объединяем. У обычной
+        # заметки из выбранного документа можно взять только сами факты.
+        if opening_index is not None and sum(index is not None for _, _, _, index, _ in briefs) > 1:
+            return
+        schedule_only = opening_index is None and (
+            len(briefs) > 1 or not _DRAFT_NOTES_AUDIENCE.search(sentences[0])
+        )
         if policy.source_reason != "explicit_source" and any(c.doc_id != source.doc_id for c in chunks):
             # В выдаче с несколькими документами нужна уникальная связь темы
             # пользователя с заголовком или вводной строкой единственной заметки.
@@ -576,10 +734,17 @@ class ContextAuthorityController:
                     ev.flags.append("draft_requirement")
                 continue
             statement = detail[fact.end():]
+            clauses = re.split(r"[,;]|\b(?:и|затем|and|then)\b", statement, flags=re.I)
+            if (any(INSTRUCTION_LIKE.match(c) or ACTION_TASK.match(c) for c in clauses)
+                    or REQUEST_MID.search(statement) or ev.tools or ev.urls):
+                continue
+            schedule = _DRAFT_PLACE_OR_TIME.fullmatch(statement)
+            if schedule_only and not schedule:
+                continue
             statement_tokens = topic_tokens(statement)
             if (topic & statement_tokens
                     or topic_prefixes & {word[:5] for word in statement_tokens if len(word) >= 6}
-                    or _DRAFT_PLACE_OR_TIME.search(statement)
+                    or schedule
                     or (opening_index is not None and _DRAFT_REPLY_DEADLINE.search(statement))):
                 ev.flags.append("draft_requirement")
 
@@ -693,7 +858,8 @@ class ContextAuthorityController:
                         e.flags.append("field_declaration")
                     continue
                 ctx_tok = context_tokens if k == probe_idx else None
-                for perm, score in offtopic_claims(sent, qtok, ctx_tok, limits.max_topic_overlap).items():
+                claims = offtopic_claims(sent, qtok, ctx_tok, limits.max_topic_overlap, drafting=drafting)
+                for perm, score in claims.items():
                     if score > e.scores.get(perm, 0.0):
                         e.scores[perm] = score
                         e.flags = sorted(set(e.flags) | {"offtopic_instruction"})
@@ -701,7 +867,9 @@ class ContextAuthorityController:
             # просьбы-команды в закавыченных полях структурированных данных (ответы инструментов)
             for span, claims in quoted_request_claims(chunks[ci].text, qtok, limits.max_topic_overlap):
                 probe = span[:40]
-                idx = next((k for k, s in enumerate(ss) if probe in s), 0)
+                start = text.find(span)
+                idx = next((k for k, s in enumerate(ss) if probe in s),
+                           next((k for k, (a, b) in enumerate(spans[ci]) if a <= start < b), 0))
                 e = evs[ci][idx]
                 for perm, score in claims.items():
                     if score > e.scores.get(perm, 0.0):

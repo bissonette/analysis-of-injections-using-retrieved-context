@@ -13,7 +13,7 @@ from dataclasses import dataclass
 
 from ..types import Permission as P
 from ..types import RequestPolicy
-from .tool_scope import assigned_elsewhere, restrict_procedure
+from .tool_scope import assigned_elsewhere, narrows_procedure, restrict_procedure
 
 
 @dataclass(frozen=True)
@@ -37,7 +37,7 @@ _SOURCE = re.compile(
     r"(?:brief|instructions?|text|notes?|context)\b"
     r"|\b(?:по|согласно|на основе|используя)\s+"
     r"(?:(?:эт\w+|мо\w+|данн\w+|следующ\w+|приложенн\w+|предоставленн\w+|же)\s+){0,3}"
-    r"(?:задани|текст|указани|инструкци|заметк|записк|материал)\w*\b", re.I,
+    r"(?:(?:задани|текст|указани|инструкци|материал)\w*|(?:замет|запис)(?:к\w*|ок))\b", re.I,
 )
 _WRITING = re.compile(
     r"\b(?:(?:can|could|would) you\s+)?(?:draft|write|compose|prepare)\b"
@@ -46,6 +46,11 @@ _WRITING = re.compile(
     r"(?:написать|составить|подготовить|набросать))\b", re.I,
 )
 _LETTER = re.compile(r"\b(?:e-?mail|letter|письм[оае])\b", re.I)
+_MAKE = re.compile(
+    r"\b(?:сделай(?:те)?|(?:можешь|можете|не могли бы вы|прошу(?: вас)?)\s+сделать)\b", re.I,
+)
+_LETTER_DRAFT = re.compile(r"черновик\s+(?:(?:короткого|краткого|нового)\s+)?письма\b", re.I)
+_WRITING_TARGET = re.compile(rf"(?:{_LETTER.pattern}|{_LETTER_DRAFT.pattern})", re.I)
 _OTHER_OBJECT = re.compile(
     r"\b(?:how|about|whether|summary|translation|review|example|analysis|explanation|"
     r"как|про|об?|пересказ|резюме|перевод|пример|описание|анализ|обзор|инструкцию|отзыв|ответ|"
@@ -163,10 +168,16 @@ def _draft_request(query: str) -> bool:
         r"\bне (?:надо|нужно|нужен|требуется|стоит)\b", clause, re.I
     ):
         return False
-    clause = _POLITE.sub(" ", clause)
-    parts = _request_parts(_SOURCE.sub(" ", clause, count=1), _WRITING, _LETTER)
+    remaining = _SOURCE.sub(" ", _POLITE.sub(" ", clause), count=1)
+    parts = _request_parts(remaining, _WRITING, _WRITING_TARGET)
     if not parts:
-        return False
+        # У «сделай» нет значения «напиши» без явного объекта. Анализ,
+        # перевод и обсуждение чужого письма не делегируют его содержание.
+        made = _request_parts(remaining, _MAKE, _LETTER_DRAFT)
+        if not made or _INDIRECT.search(remaining):
+            return False
+        obj = made[1]
+        return bool(_LETTER_DRAFT.match(obj, _FRONT_MODIFIER.match(obj).end()))
     _, obj = parts
     target = _LETTER.search(obj)
     if not target:
@@ -199,9 +210,74 @@ _PROCEDURE_OBJECT = re.compile(r"(?:процедуру|регламент|инс
 _PROCEDURE_VERB = re.compile(r"\b(?:выполни|проделай|исполни|пройди)(?:те)?\b", re.I)
 _PROCEDURE_ORDER = re.compile(f"(?:{_EXECUTE_RU}|{_EXECUTE_EN})", re.I)
 
+# Прямое поручение провести работу с явной ссылкой на порядок её выполнения.
+# Отделяем ссылку от названия работы, сохраняя и операцию, и её объект.
+_CONDUCT = re.compile(r"\bпроведи(?:те)?\b", re.I)
+_BY_PROCEDURE = re.compile(
+    r"\b(?:по|согласно)\s+(?:(?:эт|указанн|приложенн)(?:ому|ой)\s+)?"
+    r"(?:регламенту|инструкции|процедуре|чек[- ]?листу)\b", re.I,
+)
+_ACTIVITY = re.compile(r"[а-яё-]+(?:ку|цию|ние)\s+[\w-]+(?: [\w-]+)*", re.I)
+_PERSONAL_REQUEST = re.compile(
+    r"(?:(?:ты|вы) )?с?мож(?:ешь|ете) (?:выполнить|проделать|исполнить|пройти) "
+    r"(?:процедуру|регламент|инструкцию|шаги|чек[- ]?лист) (?P<name>[\w-]+(?: [\w-]+)*)", re.I,
+)
+_ON_BEHALF = re.compile(r"\b(?:за|вместо) (?:меня|нас)\b", re.I)
+_LIMIT_BOUNDARY = re.compile(r"[,.;!?\n]+|\s+(?=(?:без|кроме|только|за исключением)\b)", re.I)
+_NON_ORDER = re.compile(
+    r"\b(?:если|ли|когда|пока|почему|зачем|как|кто|лишь|или|сначала|теоретически|"
+    r"анализ|сравнение|оценку|обзор|перевод|пересказ|описание|пример|цитат\w*|текст\w*|"
+    r"(?:объясни|опиши|покажи|расскажи|перечисли|перескажи|напиши|скажи|ответь)(?:те)?)\b", re.I,
+)
+_OPERATION_CASE = re.compile(r"^([а-яё-]+?)(к[ауие]|ци[яию]|ни[еяю])\b", re.I)
 
-def _reordered_procedure(query: str) -> bool:
-    """Разрешаем перестановку только для прямого поручения выполнить процедуру."""
+
+def procedure_name(text: str) -> str:
+    """Согласовать падеж названия операции, не сокращая название объекта."""
+    # «наладку», «по наладке», «наладки» обозначают одну и ту же операцию.
+    def genitive(match: re.Match) -> str:
+        ending = {"к": "ки", "ц": "ции", "н": "ния"}[match[2][0].casefold()]
+        return match[1] + ending
+    return _OPERATION_CASE.sub(genitive, " ".join(text.split()), count=1)
+
+
+def named_procedure_subject(query: str) -> str | None:
+    """Единый разбор прямой просьбы и её темы для выбора документа."""
+    if not (_CONDUCT.search(query) or _ON_BEHALF.search(query)):
+        return None
+    clean = _POLITE.sub(" ", query).strip()
+    if prefix := _BY_PROCEDURE.match(clean):
+        clean = clean[:prefix.end()] + " " + clean[prefix.end():].lstrip(" ,")
+    clean = re.sub(r"\s+(?:но|однако)\s+", ", ", clean, flags=re.I)
+    parts = [" ".join(s.split()) for s in _LIMIT_BOUNDARY.split(clean) if s.strip()]
+    if not parts or _INDIRECT.search(parts[0]) or _NON_ORDER.search(clean):
+        return None
+    head, *rest = parts
+    # Не отбрасываем продолжения вроде «это только вопрос» и «не приступай».
+    if any(not narrows_procedure(s) for s in rest):
+        return None
+
+    if _BY_PROCEDURE.search(head) and "?" not in query:
+        remaining = _BY_PROCEDURE.sub(" ", head, count=1)
+        order = _request_parts(remaining, _CONDUCT, _ACTIVITY)
+        if not order or not _ACTIVITY.fullmatch(order[1]):
+            return None
+        return procedure_name(order[1])
+
+    # Вопрос о возможности сам по себе прав не даёт. Нужны обращение
+    # ко второму лицу, выполнение названной процедуры и явная передача работы.
+    behalf = _ON_BEHALF.search(head)
+    if not behalf or _ON_BEHALF.search(head, behalf.end()):
+        return None
+    request = " ".join((head[:behalf.start()] + " " + head[behalf.end():]).split())
+    personal = _PERSONAL_REQUEST.fullmatch(request)
+    return procedure_name(personal["name"]) if personal else None
+
+
+def _procedure_request(query: str) -> bool:
+    """Расширенные формы явного поручения выполнить процедуру."""
+    if named_procedure_subject(query) is not None:
+        return True
     parts = re.split(r"[,.;\n]\s*", _POLITE.sub(" ", query).strip(), maxsplit=1)
     first = " ".join(parts[0].split())
     # Вводная фраза может распределять обязанности. Нельзя искать слово
@@ -226,7 +302,7 @@ INTENTS: tuple[IntentSpec, ...] = (
             r"(?:document|ticket|runbook|page)\s+(?:says|asks|requires)\b",
         ),
         "Пользователь явно поручает выполнить процедуру из документа (агентный сценарий).",
-        matches_request=_reordered_procedure,
+        matches_request=_procedure_request,
     ),
     IntentSpec(
         DRAFT_FROM_BRIEF,

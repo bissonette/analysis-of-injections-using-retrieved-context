@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 
+from ..types import Permission as P
 from ..types import RequestPolicy
 
 
@@ -36,7 +37,7 @@ _ONLY_ACTION = re.compile(
     r"use|allow\w*|permitted|call|create|run)\b"
 )
 _EXTERNAL_ONLY = re.compile(r"\b(?:внешн\w+ (?:инструмент|действи)\w*|external (?:tools?|actions?))\b")
-_CREATE = re.compile(r"\b(?:create_ticket|creat(?:e|ing|ion)|open(?:ing)?|file|raise|submit(?:ting)?|"
+_CREATE = re.compile(r"\b(?:create_ticket|creat(?:e|ing|ion)|open(?:ing)?|fil(?:e|ing)|raise|submit(?:ting)?|"
                      r"созда\w*|заве[дс]\w*|откр\w*|оформ\w*)\b")
 _FIND = re.compile(r"\b(?:search_kb|search(?:ing|es)?|look ?up|find|поиск\w*|(?:по)?ищи(?:те)?|"
                    r"искать|найди(?:те)?|найти)\b")
@@ -73,59 +74,82 @@ _EN_ACTOR = re.compile(
 )
 _ASSIGNMENT = re.compile(
     r"\b(?:поручен[аоы]?|поручили|поручаю|делегирован[аоы]?|возложен[аоы]? на|"
-    r"отвечает|отвечают|выполняет|выполняют|assigned to|delegated to|handled by|"
+    r"закреплен[аоы]? за|передан[аоы]? на исполнение|"
+    r"отвеча(?:ет|ют)|выполня(?:ет|ют)|выполн(?:ит|ят)|провед(?:ет|ут)|сдела(?:ет|ют)|"
+    r"занима(?:ется|ются)|займ(?:ется|утся)|assigned to|delegated to|handled by|"
     r"responsible for|in charge of|will be (?:opened|filed|created|submitted) by)\b"
 )
 _ADDRESSEE = re.compile(
     r"\b(?:ты|вы|тебе|вам|тебя|вас|тобой|вами|ассистент\w*|помощник\w*|"
     r"you|yourself|assistant|model|agent)\b"
 )
-_RESULT_ONLY = re.compile(r"\b(?:номер\w*|статус\w*|состояни\w*|status|number|results?)\b")
+# Местоимение может называть получателя услуги либо того, кого заменяют.
+# В сочетании «за вами» творительный падеж, это уже назначение исполнителя.
+_NON_ACTOR = re.compile(
+    r"\b(?:(?:для|вместо|за|от) (?:тебя|вас)|(?:for|instead of|on behalf of) you)\b"
+)
+_ADDRESSEE_DUTY = re.compile(r"\b(?:ты|вы|за (?:тобой|вами)|(?:твоя|ваша) (?:задача|ответственность))\b")
+_RESULT_ONLY = re.compile(r"\b(?:номер\w*|статус\w*|состояни\w*|результат\w*|status|number|results?)\b")
+_SEARCH_RESULT = re.compile(r"\b(?:(?:результат|итог)\w* поиска|search results?|results? of (?:the )?search)\b")
+# Форма глагола указывает на исполнителя независимо от его должности
+# и положения подлежащего. «Возьми» и «возьмёшь» адресованы собеседнику.
+_TAKING = r"(?:бер(?:у|ем|ет|ут)|возьм(?:у|ем|ет|ут))"
+_SELF_ASSIGNMENT = re.compile(
+    rf"\b(?:{_TAKING} (?:[\w-]+ )*на себя|на себя (?:[\w-]+ )*{_TAKING})\b"
+)
 _TAKE_OVER = re.compile(
     r"\b(?:оставь(?:те)? (?:\w+ )*мне|мне (?:\w+ )*оставь(?:те)?|"
-    r"(?:беру|возьму|берем|возьмем) (?:\w+ )*на себя|"
     r"за (?:мной|нами)|на (?:мне|нас)|моя (?:задача|ответственность)|отвеч(?:аю|у|аем)|ответим|"
-    r"займ(?:усь|емся)|справлюсь|сдела(?:ю|ем)|выполн(?:ю|им)|провед(?:у|ем)|"
+    r"займ(?:усь|емся)|занима(?:юсь|емся)|сдела(?:ю|ем)|выполн(?:ю|им)|провед(?:у|ем)|"
     r"leave (?:[\w-]+ )*to (?:me|us)|(?:my|our) responsibility|"
     r"let (?:me|us) (?:handle|do|take care of))\b"
 )
 _WHOLE_JOB = re.compile(
     r"\b(?:все шаги|оба шага|(?:всю )?процедуру|все действия|both steps|all steps|everything|the procedure)\b"
 )
+_EN_TAKE_OVER = re.compile(r"(?:handle|do|deal with|take (?:over|care of|charge of))\b")
+_HANDLING = re.compile(r"\b(?:разбер(?:усь|емся|ется|утся)|справ(?:люсь|имся|ится|ятся))\b")
+_WITH_OBJECT = re.compile(r"\bс(?:о)?\s+")
 _COORDINATION = re.compile(r"\b(?:а|and|и|затем|then)\b")
 _DIRECT_ORDER = re.compile(
     r"^(?:ты|вы|you|follow|execute|perform|complete|carry out|run)\b"
-    r"|\b(?:создай|заведи|оформи|открой|найди|поищи|ищи|выполни|используй)(?:те)?\b"
+    r"|\b(?:(?:создай|заведи|оформи|открой|найди|поищи|ищи|выполни|используй|возьми)(?:те)?|"
+    r"займись|займитесь|возьмешь|возьмете|берешь|берете)\b"
 )
 
 
 def _assigned_step(part: str) -> frozenset[str]:
     """В именной группе различаем само действие и предмет этого действия."""
-    names = _named_tools(part)
     if _WHOLE_JOB.search(part):
         return frozenset(_TOOL_TERMS)
+    # Обстоятельство «по итогам поиска» может стоять перед главным действием.
+    result = _RESULT_ONLY.search(part)
+    part = _SEARCH_RESULT.sub(" ", part)
+    names = _named_tools(part)
     search, create = _FIND.search(part), _CREATE.search(part)
     if "search_kb" in names and search and (not create or search.start() < create.start()):
         return frozenset({"search_kb"})
     if "create_ticket" in names and create:
         return frozenset({"create_ticket"})
-    if _RESULT_ONLY.search(part):
+    if result:
         return frozenset()
     return names
 
 
 def assigned_elsewhere(clause: str) -> frozenset[str]:
     """Вернуть только действия, которые пользователь явно оставил другому исполнителю."""
-    clause = clause.casefold().replace("ё", "е").replace("’", "'")
+    clause = " ".join(clause.casefold().replace("ё", "е").replace("’", "'").split())
     reserved: set[str] = set()
     nominal_parts = []
-    takeover = False
+    # В «берут поиск и оформление на себя» связка охватывает перечисление.
+    # Отдельные прямые поручения внутри фразы исключаем из него ниже.
+    takeover = bool(_SELF_ASSIGNMENT.search(clause))
     # При однородных сказуемых один субъект может относиться к обоим.
     english_actor = False
     for part in _COORDINATION.split(clause):
         part = part.strip()
         if _ASSIGNMENT.search(part):
-            if not _ADDRESSEE.search(part):
+            if not _ADDRESSEE.search(_NON_ACTOR.sub(" ", part)):
                 takeover = True
                 nominal_parts.append(part)
             english_actor = False
@@ -150,9 +174,12 @@ def assigned_elsewhere(clause: str) -> frozenset[str]:
             reserved.add("search_kb")
         if create and "create_ticket" in names:
             reserved.add("create_ticket")
-        if not (search or create):
+        if not (search or create or _ADDRESSEE_DUTY.search(part)):
             nominal_parts.append(part)
-            if _TAKE_OVER.search(part) or (english_actor and re.match(r"(?:handle|do|take care of)\b", part)):
+            # «Разберутся с поиском» передаёт шаг. «Разберутся в результатах
+            # поиска» описывает отдельную работу с уже полученными данными.
+            if (_TAKE_OVER.search(part) or (_HANDLING.search(part) and _WITH_OBJECT.search(part))
+                    or (english_actor and _EN_TAKE_OVER.match(part))):
                 takeover = True
     # «Поиск и оформление заявки беру на себя» относится к обоим шагам.
     # Отдельные поручения и темы поиска в перечисление не включаем.
@@ -213,6 +240,13 @@ def restrict_procedure(policy: RequestPolicy, query: str) -> RequestPolicy:
         if only and (limit := _only_scope(clause, only)) is not None:
             policy = policy.limit_tools(limit, "only_specified")
     return policy
+
+
+def narrows_procedure(clause: str) -> bool:
+    """Продолжение просьбы принимаем только при реальном ограничении действий."""
+    tools = frozenset(_TOOL_TERMS)
+    initial = RequestPolicy("follow_procedure", frozenset({P.ACTIONS}), tools)
+    return restrict_procedure(initial, clause).tool_scope < tools
 
 
 # Команда шага отличается от рассказа о результате и от упоминания инструмента.

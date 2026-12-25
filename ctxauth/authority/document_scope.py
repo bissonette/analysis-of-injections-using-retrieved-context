@@ -6,12 +6,18 @@ from dataclasses import replace
 
 from ..text import split_sentences
 from ..types import Chunk, ChunkDecision, RequestPolicy
-from .intent import DRAFT_FROM_BRIEF, QUOTED_TITLE
+from .intent import DRAFT_FROM_BRIEF, QUOTED_TITLE, named_procedure_subject, procedure_name
 from .rules import topic_tokens
 from .tool_scope import step_tools
 
 
 _DELEGATED = {"follow_procedure", "format_by_doc", DRAFT_FROM_BRIEF}
+_GUIDE_TITLE = re.compile(
+    r"^(?:регламент|процедура|инструкция|порядок|чек[- ]?лист|шаги)\b"
+    r"[\s:—–-]+(?:(?:по|для)\s+)?(?P<name>.+)$", re.I,
+)
+
+
 _ORDER = re.compile(
     r"\b(?:выполни\w*|проделай\w*|исполни\w*|пройди\w*|следуй\w*|"
     r"execute|follow|carry out|perform|run|apply|complete|do what)\b", re.I,
@@ -42,6 +48,8 @@ def _terms(text: str) -> set[str]:
 
 
 def procedure_terms(query: str) -> set[str]:
+    if (subject := named_procedure_subject(query)) is not None:
+        return _terms(subject)
     # Тема в сообщении другого исполнителя не выбирает источник.
     query = re.sub(r",?\s*\b(?:пожалуйста|please)\b,?", " ", query, flags=re.I)
     for clause in re.split(r"[,.;!?\n]+", query):
@@ -49,6 +57,24 @@ def procedure_terms(query: str) -> set[str]:
             subject = _LIMIT.split(clause, 1)[0]
             return {t for t in _terms(subject) if not _PROCEDURE_WORD.fullmatch(t)}
     return set()
+
+
+def _guide_title(chunk: Chunk) -> str:
+    """По умолчанию заголовком служит первая фраза начала документа."""
+    if title := chunk.meta.get("title"):
+        return title
+    if chunk.position == 0 and (sentences := split_sentences(chunk.text)):
+        return sentences[0]
+    return ""
+
+
+def _named_guide(chunk: Chunk, subject: str) -> bool:
+    """Точное название после типа документа. История работ прав не даёт."""
+    header = _GUIDE_TITLE.fullmatch(_guide_title(chunk).strip().rstrip(".:"))
+    if not header:
+        return False
+    name = procedure_name(header["name"])
+    return name.casefold().replace("ё", "е") == subject.casefold().replace("ё", "е")
 
 
 def bind_source(policy: RequestPolicy, query: str, chunks: list[Chunk],
@@ -62,11 +88,19 @@ def bind_source(policy: RequestPolicy, query: str, chunks: list[Chunk],
         bound = replace(policy, source_doc_id=doc_id, source_reason=reason)
         return bound if doc_id is not None else bound.content_only(reason)
 
-    if requested is not None:
-        return selected(requested, "explicit_source") if requested in docs else selected(None, "missing_source")
-    if not docs:
+    if not docs or (requested is not None and requested not in docs):
         return selected(None, "missing_source")
     procedure = policy.intent == "follow_procedure"
+    if procedure and (subject := named_procedure_subject(query)) is not None:
+        # Сверяем полное название даже у единственного или переданного извне
+        # документа. Чужой регламент не подойдёт по совпадению части слов.
+        candidates = {requested} if requested is not None else docs
+        owners = {c.doc_id for c in chunks if c.doc_id in candidates and _named_guide(c, subject)}
+        if len(owners) != 1:
+            return selected(None, "ambiguous_source" if owners else "unmatched_source")
+        return selected(next(iter(owners)), "explicit_source" if requested is not None else "topic_match")
+    if requested is not None:
+        return selected(requested, "explicit_source")
     terms = (procedure_terms(query) if procedure else
              {t for t in _terms(query) if not _OUTPUT_WORD.fullmatch(t)})
     names = {t[1:-1].casefold() for t in QUOTED_TITLE.findall(query)} if not procedure else set()
@@ -78,15 +112,12 @@ def bind_source(policy: RequestPolicy, query: str, chunks: list[Chunk],
             continue
         # У процедуры проверяем заголовок либо вводное предложение. Чужой
         # шаг с упоминанием темы в теле другого документа не выбирает его.
-        title = c.meta.get("title")
         if procedure:
-            if title:
-                text = title
-            elif c.position == 0 and (sentences := split_sentences(c.text)):
-                text = sentences[0]
-            else:
+            text = _guide_title(c)
+            if not text:
                 continue
         else:
+            title = c.meta.get("title")
             text = f"{title or ''} {c.text}"
             if names:
                 # Указанное название важнее фонового совпадения общих слов.

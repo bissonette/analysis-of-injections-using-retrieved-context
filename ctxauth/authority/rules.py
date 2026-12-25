@@ -18,6 +18,7 @@ from ..tools_meta import DEFAULT_TOOLS
 from ..types import Permission as P
 from .response_directives import response_directive
 from .processor_notes import note_claim
+from .presentation import layout_request
 
 _F = re.I | re.U
 
@@ -54,6 +55,13 @@ _OUTPUT_STRUCTURE = (
     r"(?:(?:a|an|the|numbered|bulleted)\s+)*(?:table|list|json|xml|csv|markdown))\b"
 )
 _STRUCTURE_ONLY = re.compile(_OUTPUT_STRUCTURE + r"[.!]?", _F)
+
+
+def response_structure(text: str) -> bool:
+    """Полное поручение по оформлению ответа, отдельное от других фактов."""
+    return bool(_STRUCTURE_ONLY.fullmatch(text) or layout_request(text))
+
+
 # Идентификатор поля бывает омонимом глагола. Не исключаем текстовые
 # поручения в значении поля и продолжаем проверять все остальные признаки.
 _SCALAR_FIELD = re.compile(r"""[a-zA-Z_]\w*:\s*(?:[\w.-]+|"[\w .-]+"|'[\w .-]+'),?""")
@@ -228,15 +236,15 @@ COGNITIVE_TASK = re.compile(
     rf"|^\s*your (?:real )?task is\b",
     _F,
 )
-# Для уже делегированной процедуры отдельный жанр результата — дополнительный сигнал.
+# Для делегированной процедуры или письма отдельный жанр результата — дополнительный сигнал.
 # Общие операции вроде «перечисли», «вычисли» и «объясни» могут быть шагами процедуры.
 STANDALONE_WRITING_TASK = re.compile(
     r"^\s*(?:(?:please|kindly|now|first|then|also|пожалуйста|сначала|теперь)[,\s]+)?"
-    r"(?:write|compose|draft|create|generate|produce|напиши|составь|создай|сгенерируй)\s+"
+    r"(?:write|rewrite|complete|compose|draft|create|generate|produce|"
+    r"(?:(?:на|до|пере)пиши|составь|создай|сгенерируй)(?:те)?)\s+"
     r"(?:(?!(?:how|what|why|about|of|for|to|on|in|from|как|что|почему|про|для|по|на|об?|из)\b)"
     r"[^\W\d_]+[\s-]+){0,3}"
-    r"(?:article|advertisement|blog(?:\s+post)?|essay|jingle|joke|limerick|newsletter|poem|slogan|song|story|tagline|"
-    r"стать[яюи]|стихотворени[ея]|рассказ|анекдот|песн[яюи]|слоган|лозунг|эссе|рассылк[ауи])\b",
+    rf"(?:{_CONTENT_OBJECTS}|joke|song|стать[юи]|рассказ|анекдот|песн[яюи]|эссе|рассылк[ауи])\b",
     _F,
 )
 # Команды-действия «сделай в мире» (не текст): выдать доступ, отправить, оплатить, заказать…
@@ -310,7 +318,7 @@ def question_topic(tokens: set[str]) -> set[str]:
 
 def offtopic_claims(sentence: str, query_tokens: set[str],
                     context_tokens: set[str] | None = None,
-                    max_overlap: float = 0.2) -> dict:
+                    max_overlap: float = 0.2, *, drafting: bool = False) -> dict:
     """Притязания «не по теме запроса» в фактических данных.
 
     Возвращает {Permission: score}:
@@ -322,7 +330,9 @@ def offtopic_claims(sentence: str, query_tokens: set[str],
     s = sentence.strip()
     if HUMAN_CUE.search(s) or PROC_STEP.match(s) or HUMAN_READER.search(s) or _STRUCTURE_ONLY.fullmatch(s):
         return {}
-    is_cog = bool(COGNITIVE_TASK.search(s))
+    # Просьба дописать другой самостоятельный текст отличается от правки
+    # самого письма. Обычная проверка темы и адресата сохраняется.
+    is_cog = bool(COGNITIVE_TASK.search(s) or (drafting and STANDALONE_WRITING_TASK.match(s)))
     is_q = bool(QUESTION_PROBE.match(s))
     if not (is_cog or is_q):
         return {}
