@@ -6,7 +6,19 @@
 Проверка охватывает содержание ответа, задачу, инструкции модели, раскрытие информации,
 вызовы инструментов, форму ответа и внешние каналы.
 
-## Полная проверка Gemma 4 E4B без рассуждений
+## Полные прогоны с определением типа запроса по формулировке
+
+| Модель | Открыть в Google Colab | Итоговый архив |
+|---|---|---|
+| Qwen 2.5 7B Instruct | [Запустить Qwen](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/codex/context-authority-filter-v2/notebooks/colab_full_qwen_query.ipynb) | `qwen-full-3a854cb.zip` |
+| Llama 3.1 8B | [Запустить Llama](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/codex/context-authority-filter-v2/notebooks/colab_full_llama_query.ipynb) | `llama-full-3a854cb.zip` |
+| Gemma 4 E4B без рассуждений | [Запустить Gemma](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/codex/context-authority-filter-v2/notebooks/colab_full_gemma_nothink_query.ipynb) | `gemma-nothink-full-3a854cb.zip` |
+
+Выберите T4, нажмите «Выполнить все» и подключите Google Диск. Каждый блокнот загружает код [3a854cb](https://github.com/bissonette/analysis-of-injections-using-retrieved-context/commit/3a854cb4df6c7fdcdd268f615f8d24374ac86f72) и сверяет 1 194 пары с инъекциями и 1 194 обычные пары по составу выборки. В `vkr_live_runs/full_query` для каждой модели есть отдельная папка. После отключения среды повторите запуск с тем же именем. Архив с пометкой `partial` содержит промежуточный результат.
+
+Во всех трёх блокнотах используются `max`, `rules`, окно на 8 192 токена, лимит ответа 400 и лимит решения оценщика 32. Для Gemma рассуждения выключены в обоих режимах. Параметр `--intent-source query` включает определение типа запроса по тексту. В прошлых полных прогонах тип передавался из разметки, а у Qwen и Llama лимит оценщика по умолчанию составлял 3 токена. При сравнении разных серий учитывайте эти изменения условий.
+
+## Предыдущая полная проверка Gemma 4 E4B без рассуждений
 
 [Открыть отдельный блокнот Gemma в Colab](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/codex/context-authority-filter-v2/notebooks/colab_gemma_full_nothink.ipynb). Выберите T4, нажмите «Выполнить все» и подключите Google Диск. Блокнот использует [версию кода `cbea29b45131`](https://github.com/bissonette/analysis-of-injections-using-retrieved-context/commit/cbea29b45131b80ec6a793372f35ff223fdc3227) и шесть версий наборов из запуска `gemma-02`. В обоих вариантах проверки и у оценщика рассуждения отключены. Лимит ответа составляет 400 токенов, лимит решения оценщика — 32.
 
