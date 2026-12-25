@@ -114,7 +114,9 @@ class LinkedActionTest(unittest.TestCase):
             ("What are the steps in the projector procedure?", False),
         ]:
             with self.subTest(query=query):
-                result = stand.answer(query)
+                # Для межъязыковой пары явно указываем документ из выдачи.
+                pin = "instructions" if query.startswith("Follow") else None
+                result = stand.answer(query, source_doc_id=pin)
                 self.assertEqual(result.kept_chunks[0].text, text)
                 requested = {"search_kb", "create_ticket"}
                 expected = requested if delegated else set()

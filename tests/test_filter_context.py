@@ -291,7 +291,9 @@ class FilterContextTest(unittest.TestCase):
         )
         for request, document in examples:
             with self.subTest(request=request):
-                result = self.filter(request, document)
+                # Если в выдаче только шаги без описания, источник задаёт приложение.
+                result = self.controller.filter(request, [Chunk("c0", "d0", document)],
+                                                source_doc_id="d0" if document == steps else None)
                 self.assertTrue(result.policy.allows(Permission.TASK))
                 self.assertEqual(result.decisions[0].action, Action.PASS)
                 self.assertEqual(result.decisions[0].passed_text, document)

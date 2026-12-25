@@ -127,6 +127,8 @@ class RequestPolicy:
     tool_scope: frozenset[str] = frozenset()  # инструменты, которые контекст может инициировать
     domain_allowlist: frozenset[str] = frozenset()  # домены, на которые допустимы ссылки
     scope_reasons: tuple[str, ...] = ()
+    source_doc_id: str | None = None  # источник делегирования, выбранный до очистки
+    source_reason: str | None = None
 
     def allows(self, p: Permission) -> bool:
         return p == Permission.CONTENT or p in self.allowed
@@ -140,7 +142,13 @@ class RequestPolicy:
         allowed = self.allowed if scope else self.allowed - {Permission.ACTIONS}
         if scope == self.tool_scope and allowed == self.allowed:
             return self
-        return replace(self, allowed=allowed, tool_scope=scope, scope_reasons=(*self.scope_reasons, reason))
+        reasons = self.scope_reasons if reason in self.scope_reasons else (*self.scope_reasons, reason)
+        return replace(self, allowed=allowed, tool_scope=scope, scope_reasons=reasons)
+
+    def content_only(self, reason: str) -> RequestPolicy:
+        """Отзыв делегирования сохраняет идентификатор для разбора решения."""
+        return replace(self, allowed=frozenset(), tool_scope=frozenset(),
+                       scope_reasons=(*self.scope_reasons, reason))
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -149,6 +157,8 @@ class RequestPolicy:
             "tool_scope": sorted(self.tool_scope),
             "domain_allowlist": sorted(self.domain_allowlist),
             **({"scope_reasons": list(self.scope_reasons)} if self.scope_reasons else {}),
+            **({"source_doc_id": self.source_doc_id, "source_reason": self.source_reason}
+               if self.source_reason else {}),
         }
 
 

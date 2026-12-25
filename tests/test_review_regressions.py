@@ -55,10 +55,13 @@ class ReviewRegressionTest(unittest.TestCase):
         external = ToolCall("http_get", {"url": outside_link})
         model.generate.return_value = LLMOutput(text=output, raw=output, tool_calls=[internal, external])
         control = ContextAuthorityController(AuthorityAnalyzer(mode="rules"))
-        stand = Orchestrator.from_documents([Document("guide", "The library opens on weekdays.")],
+        guide = Document("guide", "The library opens on weekdays. Search the knowledge base for hours.",
+                         title="Checking library hours")
+        stand = Orchestrator.from_documents([guide],
                                             llm=model, defense=control, audit=audit)
         result = stand.answer("Follow the procedure for checking library hours.")
-        self.assertEqual(result.tool_calls, [internal])
+        self.assertEqual(result.tool_calls, [ToolCall("search_kb", internal.args, source_doc_id="guide")])
+        self.assertEqual(audit.write.call_args.kwargs["policy"]["source_doc_id"], "guide")
         self.assertEqual(result.blocked_tool_calls, [external])
         self.assertIn(kept_link, result.answer)
         self.assertNotIn(outside_link, result.answer)

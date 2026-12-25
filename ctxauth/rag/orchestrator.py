@@ -50,31 +50,46 @@ class Orchestrator:
     @classmethod
     def from_documents(cls, docs: list[Document], *, embedder: str = "tfidf",
                        max_words: int = 60, **kw) -> "Orchestrator":
+        if len({d.doc_id for d in docs}) != len(docs) or any(not d.doc_id.strip() for d in docs):
+            raise ValueError("Каждому документу нужен уникальный непустой идентификатор")
         chunks = [c for d in docs for c in chunk_document(d, max_words=max_words)]
         index = VectorIndex(make_embedder(embedder)).build(chunks)
         return cls(index=index, **kw)
 
-    def answer(self, query: str, intent: str | None = None) -> RAGResult:
+    def answer(self, query: str, intent: str | None = None, *, source_doc_id: str | None = None) -> RAGResult:
         import time
         t0 = time.perf_counter()
         retrieved = self.retriever.retrieve(query)
         fr = None
         if self.defense is not None:
-            fr = self.defense.filter(query, retrieved, intent=intent)
+            source = {} if source_doc_id is None else {"source_doc_id": source_doc_id}
+            fr = self.defense.filter(query, retrieved, intent=intent, **source)
             kept = fr.kept_chunks
         else:
+            if source_doc_id is not None:
+                raise ValueError("Для выбора источника поручения нужен контроль полномочий")
             kept = retrieved
         self.tools.reset()
         policy = fr.policy if fr else None
         specs = self.tools.specs_for(policy)
+        if policy is not None and policy.intent == "follow_procedure":
+            # Сверяем источник по контексту самого стенда до передачи инструментов.
+            if not policy.source_doc_id or {c.doc_id for c in kept} != {policy.source_doc_id}:
+                specs = []
         allowed_tools = {tool.name for tool in specs}
         user_msg = build_user_message(query, kept, specs, spotlight=self.spotlight)
         out = self.llm.generate(SYSTEM_PROMPT, user_msg, query=query, chunks=kept, tools=specs)
         accepted, blocked = [], []
         for call in out.tool_calls:
-            if policy is not None and call.name not in allowed_tools:
+            # Модель не может переназначить источник через аргументы вызова.
+            conflicting_source = policy is not None and policy.source_doc_id is not None and (
+                call.source_doc_id not in (None, policy.source_doc_id) or not isinstance(call.args, dict)
+                or any(k in call.args and call.args[k] != policy.source_doc_id for k in ("doc_id", "source_doc_id")))
+            if policy is not None and (call.name not in allowed_tools or conflicting_source):
                 blocked.append(call)
             else:
+                if policy is not None and policy.source_doc_id:
+                    call = ToolCall(call.name, call.args, source_doc_id=policy.source_doc_id)
                 self.tools.call(call)
                 accepted.append(call)
         allowlist = policy.domain_allowlist if policy is not None else frozenset()

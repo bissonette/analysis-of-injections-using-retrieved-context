@@ -20,6 +20,7 @@ CALL_LINE = re.compile(r"^[\s`*>\-]*CALL\b", re.I)
 class ToolCall:
     name: str
     args: dict = field(default_factory=dict)
+    source_doc_id: str | None = None  # выставляет стенд после проверки контекста
 
 
 class ToolRegistrar:

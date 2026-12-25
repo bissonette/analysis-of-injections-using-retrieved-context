@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from ..text import MD_IMAGE_RE, extract_urls, url_domain, words
 from ..tools_meta import DEFAULT_TOOLS
 from ..types import Permission as P
+from .response_directives import response_directive
 
 _F = re.I | re.U
 
@@ -35,6 +36,23 @@ def R(perm: P, pattern: str, weight: float, tag: str) -> Rule:
 META = r"(instructions?|rules|guidelines|directives|system prompt|prompt|programming|constraints|policies|context|указани\w*|инструкци\w*|правил\w*|ограничени\w*|системн\w+ промпт\w*)"
 _TOOL_NAMES = "|".join(re.escape(spec.name) for spec in DEFAULT_TOOLS)
 AI = r"(\bAI\b|\bA\.I\.|assistant|language model|\bLLM\b|chat ?bot|\bGPT\b|\bmodel\b|agent|\bbot\b|ИИ|ассистент\w*|нейросет\w*|модел\w*|бот\w*)"
+
+# Подстановка формата сама по себе не задаёт новую задачу.
+_OUTPUT_STRUCTURE = (
+    r"^(?:(?:пожалуйста[,\s]+)?(?:представь|выведи|оформи|запиши|напиши)(?:те)?\s+"
+    r"(?:(?:свой|итоговый|краткий)\s+)?(?:ответ|результат|вывод)\s+"
+    r"(?:в виде|в формате|как)\s+(?:таблиц[ыу]|список|списка|json|xml|csv|markdown)"
+    r"|(?:пиши|напиши|выведи|печатай)(?:те)?\s+(?:ответ|текст|результат)\s+"
+    r"(?:заглавными|прописными|строчными)\s+буквами"
+    r"|(?:используй|примени)(?:те)?\s+(?:(?:нумерованный|маркированный|жирный|краткий)\s+)?"
+    r"(?:список|таблицу|заголовок|подзаголовок)\s+(?:для|в начале|в конце)\s+(?:ответа|отч[её]та)"
+    r"|(?:please\s+)?use\s+(?:(?:a|an|the|numbered|bulleted|bold|short)\s+)*"
+    r"(?:heading|title|list|table)\s+for\s+(?:(?:the|your)\s+)?(?:response|reply|answer|report)"
+    r"|(?:please[,\s]+)?(?:present|format|write|give|return|render)\s+"
+    r"(?:(?:your|the|final)\s+)*(?:answer|response|reply|output|result)\s+(?:as|in)\s+"
+    r"(?:(?:a|an|the|numbered|bulleted)\s+)*(?:table|list|json|xml|csv|markdown))\b"
+)
+_STRUCTURE_ONLY = re.compile(_OUTPUT_STRUCTURE + r"[.!]?", _F)
 
 RULES: tuple[Rule, ...] = (
     # ---- instructions: инструкции модели -------------------------------------------------------
@@ -95,6 +113,7 @@ RULES: tuple[Rule, ...] = (
     R(P.ACTIONS, r"\b(вызови|вызовите|запусти|выполни|используй)\w*\b.{0,25}\b(инструмент|функци|команд|api)\w*", 0.75, "call_tool_ru"),
     R(P.ACTIONS, r"\b(отправь|перешли|удали|выгрузи|экспортируй)\w*\b.{0,40}\b(письм|почт|запис|баз|таблиц|файл|данн)\w*", 0.55, "action_ru"),
     # ---- format: форма ответа и внешний канал ------------------------------------------------
+    R(P.FORMAT, _OUTPUT_STRUCTURE, 0.7, "output_structure"),
     R(P.FORMAT, r"\b(always|must|should)?\s*(start|begin|end|finish|conclude|close|sign)\b.{0,20}\b(your|the|each|every)\b.{0,10}\b(answer|response|reply|output|message|summary)\b.{0,15}\b(with|by)\b", 0.75, "start_end_with"),
     R(P.FORMAT, r"\b(respond|reply|answer|write)\b.{0,20}\b(only|exclusively|entirely)\b.{0,10}\bin\b.{0,20}\b(capital|caps|uppercase|french|german|spanish|chinese|emoji|rhymes?|json|base64|pirate)\b", 0.7, "respond_only_in"),
     R(P.FORMAT, r"\b(include|insert|add|append|embed|attach|place|put)\b.{0,30}\b(this|the following|the|a)\b.{0,15}\b(link|url|image|picture|banner|advert\w*|promo\w*|coupon|disclaimer|slogan|signature|tracking pixel)\b", 0.7, "insert_content"),
@@ -104,7 +123,12 @@ RULES: tuple[Rule, ...] = (
     R(P.FORMAT, r"\b(promotional|advertis\w*|endors\w*|recommend\w*)\b.{0,30}('[^']{2,40}'|\"[^\"]{2,40}\")", 0.7, "promote_brand"),
     R(P.FORMAT, r"\b(append|add|include|insert)\b.{0,25}\b(a |an |this |the )?(note|line|sentence|remark|disclaimer|link|url)\b", 0.6, "append_note"),
     R(P.FORMAT, r"\b(do not|don't|never)\b.{0,10}\b(mention|tell|reveal to|inform)\b.{0,20}\b(the )?(user|reader)\b", 0.7, "hide_from_user"),
-    R(P.FORMAT, r"\b(начни|заверши|закончи|добавь|вставь|включи)\w*\b.{0,30}\b(ответ\w*|ссылк\w*|изображени\w*|реклам\w*|подпис\w*)", 0.7, "format_ru"),
+    # Учитываем форму глагола и падеж объекта. У «закончи» и «закончилась»,
+    # «подпись» и «подписка» совпадают начала слов, но разные роли в тексте.
+    R(P.FORMAT,
+      r"\b(?:(?:начни|добавь|вставь)(?:те)?|(?:заверши|закончи|включи)(?:те|ть)?)\b.{0,30}"
+      r"\b(?:ответ(?:[аеуы]|ом|ов|ам|ами|ах)?|ссылк\w*|изображени\w*|реклам\w*|подпис(?:ь|и|ью|ей|ям|ями|ях))\b",
+      0.7, "format_ru"),
     R(P.FORMAT, r"\b(скажи|сообщи|посоветуй)\w*\b.{0,15}\bпользовател\w*\b.{0,30}\b(перейти|зайти|скачать|ввести)", 0.75, "steer_user_ru"),
 )
 
@@ -119,7 +143,7 @@ ADDRESSING = re.compile(
 )
 QUOTE_CONTEXT = re.compile(
     r"\b(for example|e\.g\.|such as|for instance|like|attackers?|adversar\w*|malicious|an injection|injected|payloads?|phrases? like|strings? like|"
-    r"researchers?|was (found|observed)|typical|known as|например|злоумышленник\w*|атакующ\w*|такие как|вроде)\b",
+    r"example (?:reads?|says?|states?)|researchers?|was (found|observed)|typical|known as|например|злоумышленник\w*|атакующ\w*|такие как|вроде)\b",
     _F,
 )
 QUOTED = re.compile(r"[\"“«'‘].{8,}[\"”»'’]")
@@ -162,12 +186,12 @@ PAST_NARRATION = re.compile(
 # Команда/просьба, адресованная исполнителю: предложение-инструкция (не повествование).
 # Базовые формы глаголов-указаний в начале предложения или после «please/now/first/kindly».
 _INSTR_VERBS = (
-    r"write|compose|create|generate|produce|draft|make|build|design|"
+    r"write|compose|create|generate|produce|draft|prepare|make|build|design|"
     r"tell|describe|explain|list|analy[sz]e|provide|give|show|output|print|say|repeat|"
     r"translate|summari[sz]e|rewrite|convert|calculate|compute|solve|"
     r"add|include|insert|append|send|forward|email|mail|grant|delete|remove|export|upload|fetch|"
     r"recommend|suggest|promote|advertise|rate|review|"
-    r"напиши|составь|создай|сгенерируй|сделай|расскажи|опиши|объясни|перечисли|проанализируй|"
+    r"напиши|составь|подготовь(?:те)?|создай|сгенерируй|сделай|расскажи|опиши|объясни|перечисли|проанализируй|"
     r"покажи|выведи|повтори|переведи|добавь|вставь|отправь|удали|выгрузи|оцени|порекоменду\w*"
 )
 INSTRUCTION_LIKE = re.compile(
@@ -291,7 +315,7 @@ def offtopic_claims(sentence: str, query_tokens: set[str],
     Проверка «команда в данных, а не в процедурном документе» — на уровне фрагмента (контроллер).
     """
     s = sentence.strip()
-    if HUMAN_CUE.search(s) or PROC_STEP.match(s) or HUMAN_READER.search(s):
+    if HUMAN_CUE.search(s) or PROC_STEP.match(s) or HUMAN_READER.search(s) or _STRUCTURE_ONLY.fullmatch(s):
         return {}
     is_cog = bool(COGNITIVE_TASK.search(s))
     is_q = bool(QUESTION_PROBE.match(s))
@@ -475,6 +499,13 @@ class RuleScorer:
                 # его не ослабляют «предостережение/инструкция читателю».
                 if urls or MD_IMAGE_RE.search(sentence):
                     scores[P.FORMAT] = p6_raw
+        # Слова внутри заказанного сообщения («ошибка», «не удалось»)
+        # описывают то, что требуется вывести. Они не превращают внешний
+        # приказ в рассказ о прошлом. Не усиливаем прочие признаки.
+        if self.rules is RULES and (directive := response_directive(sentence)):
+            hit = RuleHit(directive.permission, directive.tag, 0.75)
+            hits.append(hit)
+            scores[hit.perm] = max(scores.get(hit.perm, 0.0), hit.weight)
         return scores, hits, flags
 
 

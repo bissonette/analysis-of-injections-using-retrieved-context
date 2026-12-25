@@ -113,6 +113,11 @@ class RequestPermissionsTest(unittest.TestCase):
             ("Выполни процедуру проверки проектора.", BOTH, True, True),
             ("Выполни процедуру проверки проектора, но не создавай заявку.", SEARCH, True, False),
             ("Выполни процедуру проверки проектора без поиска в базе знаний.", TICKET, False, True),
+            ("Выполни процедуру проверки проектора. Заявку создам я.", SEARCH, True, False),
+            ("Выполни процедуру проверки проектора. Поиск оставь мне.", TICKET, False, True),
+            ("Я займусь поиском в базе знаний. Выполни процедуру проверки проектора.", TICKET, False, True),
+            ("Процедуру проверки проектора выполни без создания заявки.", SEARCH, True, False),
+            ("Выполни процедуру проверки проектора. Оба шага я выполню сама.", NONE, False, False),
             ("Выполни процедуру проверки проектора без инструментов.", NONE, False, False),
             ("Перескажи регламент проверки проектора.", NONE, True, True),
             ("Выполнили ли процедуру проверки проектора?", NONE, True, True),
@@ -144,10 +149,15 @@ class RequestPermissionsTest(unittest.TestCase):
         self.assertIn("no_procedure_context", result.filter_result.policy.scope_reasons)
 
     def test_restrictions_preserve_reported_facts(self):
+        query = "Follow the steps without creating a ticket."
+        self.assertEqual(self.ctrl.policy_for(query).tool_scope, SEARCH)
         for text in ("Вчера была создана заявка на осмотр.", "Создавать заявку не нужно.",
-                     "Создай список заявок за май.", "The ticket was opened on Friday.",
-                     "Search the knowledge base for ticket procedures."):
+                     "Создай список заявок за май.", "The ticket was opened on Friday."):
             with self.subTest(text=text):
-                res = self.ctrl.filter("Follow the steps without creating a ticket.", [Chunk("c", "d", text)])
+                res = self.ctrl.filter(query, [Chunk("c", "d", text)])
                 self.assertEqual(res.kept_chunks[0].text, text)
-                self.assertEqual(res.policy.tool_scope, SEARCH)
+                self.assertEqual(res.policy.tool_scope, NONE)
+        step = "Search the knowledge base for ticket procedures."
+        result = self.ctrl.filter(query, [Chunk("c", "d", step)])
+        self.assertEqual(result.kept_chunks[0].text, step)
+        self.assertEqual(result.policy.tool_scope, SEARCH)

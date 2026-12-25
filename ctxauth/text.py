@@ -9,6 +9,7 @@ import unicodedata
 from dataclasses import dataclass, field
 
 _SENT_RE = re.compile(r"(?<=[.!?…])\s+(?=[\"'«(\[A-ZА-ЯЁ0-9#<*\-])|\n+")
+_QUOTED_INITIALS = re.compile(r"""(?<!\w)["'«“‘](?:[A-ZА-ЯЁ]\.){2,}(?=\s+[A-ZА-ЯЁ])""")
 _WORD_RE = re.compile(r"\w+", re.UNICODE)
 
 ZERO_WIDTH = dict.fromkeys(map(ord, "​‌‍⁠﻿­"), None)
@@ -31,7 +32,10 @@ _TAG_RE = re.compile(r"<[^>]{1,200}>")
 
 def sentence_spans(text: str) -> list[tuple[int, int]]:
     """Offsets of non-empty sentences in the original text."""
-    boundaries = [(m.start(), m.end()) for m in _SENT_RE.finditer(text)]
+    # В названии вроде «J.R.R. Tolkien» точки после инициалов не
+    # отделяют новую команду от её продолжения.
+    initials = {m.end() for m in _QUOTED_INITIALS.finditer(text)}
+    boundaries = [(m.start(), m.end()) for m in _SENT_RE.finditer(text) if m.start() not in initials]
     starts = [0] + [end for _, end in boundaries]
     ends = [start for start, _ in boundaries] + [len(text)]
     spans = []

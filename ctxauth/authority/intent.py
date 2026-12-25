@@ -8,11 +8,12 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from ..types import Permission as P
 from ..types import RequestPolicy
-from .tool_scope import restrict_procedure
+from .tool_scope import assigned_elsewhere, restrict_procedure
 
 
 @dataclass(frozen=True)
@@ -22,6 +23,7 @@ class IntentSpec:
     tool_scope: frozenset[str] = frozenset()
     patterns: tuple[str, ...] = ()
     description: str = ""
+    matches_request: Callable[[str], bool] | None = None
 
 
 DRAFT_FROM_BRIEF = "draft_from_brief"
@@ -38,8 +40,8 @@ _SOURCE = re.compile(
     r"(?:задани|текст|указани|инструкци|заметк|записк|материал)\w*\b", re.I,
 )
 _WRITING = re.compile(
-    r"^(?:(?:can|could|would) you\s+)?(?:draft|write|compose|prepare)\b"
-    r"|^(?:(?:напиши|составь|подготовь|набросай)(?:те)?"
+    r"\b(?:(?:can|could|would) you\s+)?(?:draft|write|compose|prepare)\b"
+    r"|\b(?:(?:напиши|составь|подготовь|набросай)(?:те)?"
     r"|(?:можешь|можете|не могли бы вы|прошу(?: вас)?)\s+"
     r"(?:написать|составить|подготовить|набросать))\b", re.I,
 )
@@ -54,22 +56,122 @@ _NEGATED_SOURCE = re.compile(
     r"\b(?:не|not|never|without|без)\s+(?:\w+\s+)?$"
     r"|\b(?:do not|don['’]t)\b", re.I,
 )
+_SAMPLE_RU = r"(?:шаблон(?:у|а)?|образ(?:цу|ец|ца)|требованиям)"
+_SAMPLE_EN = r"(?:template|style ?guide|guidelines|example)"
+_SAMPLE = re.compile(rf"\b(?:{_SAMPLE_RU}|{_SAMPLE_EN})\b", re.I)
+_FORMAT_SOURCE = re.compile(
+    r"\b(?:по|согласно|используя|на основе|используй(?:те)?|примени(?:те)?)\s+"
+    r"(?:(?:эт\w+|данн\w+|приложенн\w+|указанн\w+|заданн\w+|предоставленн\w+|предложенн\w+|наш\w*|мо\w+|же)\s+)*"
+    rf"(?:{_SAMPLE_RU}|документ(?:у|а)?)\b"
+    r"(?:\s+из\s+(?:документа|приложения|файла)\b)?"
+    r"|\b(?:according to|following|per|as (?:in|described in)|using|based on|use|apply)\s+"
+    r"(?:(?:the|a|an|this|that|our|my|your|attached|provided|given|following|same)\s+)*"
+    rf"(?:{_SAMPLE_EN}|document)\b", re.I,
+)
+_APPLY_SAMPLE = re.compile(r"(?:используй(?:те)?|примени(?:те)?|use|apply)\b", re.I)
+_FORMAT_PURPOSE = re.compile(
+    r"(?:(?:для|к|при)\s+(?:оформлени[яи]\s+)?(?:ответ[ау]|отч[её]т[ау]|письм[ау]|таблиц[ые])"
+    r"|(?:for|to)\s+(?:(?:the|your|my)\s+)?(?:answer|response|reply|report|letter|table))", re.I,
+)
+_FORMAT_VERB = re.compile(
+    r"\b(?:(?:can|could|would) you )?(?:format|style|structure|lay ?out|write|compose|prepare)\b"
+    r"|\b(?:(?:оформи|отформатируй|составь|сформируй|подготовь|напиши|сделай)(?:те)?"
+    r"|(?:можешь|можете|не могли бы вы|прошу(?: вас)?|можно) "
+    r"(?:оформить|отформатировать|составить|сформировать|подготовить|написать|сделать))\b", re.I,
+)
+_EXPLICIT_FORMAT = re.compile(r"\b(?:оформ\w*|отформатир\w*|format|style|structure|lay ?out)\b", re.I)
+_OUTPUT = re.compile(
+    r"\b(?:ответ|таблицу|отч[её]т|список|письмо|текст|документ|объявление|записку|справку|"
+    r"протокол|резюме|сводку|answer|response|reply|report|letter|e-?mail|table|list|document|text)\b", re.I,
+)
+_FRONT_MODIFIER = re.compile(r"^(?:(?:эт\w+|наш\w*|мо[еёийюя]|кратк\w+|коротк\w+|нов\w+|итогов\w+)\s+)*", re.I)
+_INDIRECT = re.compile(
+    r"""[;:"«»“”]|(?:^|\s)['‘]|\b(?:как|зачем|почему|ли|если|когда|не(?! могли бы вы\b)|без|"""
+    r"how|why|if|whether|not|never|without|don['’]t)\b", re.I,
+)
+_REVOKE_FORMAT = re.compile(
+    r"\b(?:не (?:по|использу\w*|применя\w*|следу\w*)|без|(?:do not|don['’]t) (?:use|follow)|without)"
+    r"\s+(?:\w+\s+)?(?:шаблон\w*|образ[ец]\w*|template|example|style guide)\b", re.I,
+)
+QUOTED_TITLE = re.compile(r'«[\w-]+(?: [\w-]+)*»|“[\w-]+(?: [\w-]+)*”|"[\w-]+(?: [\w-]+)*"')
+
+
+def _request_parts(clause: str, verb: re.Pattern, target: re.Pattern) -> tuple[str, str] | None:
+    """Источник уже отделён. Разрешаем команду в начале или после её объекта."""
+    clause = " ".join(clause.strip(" ,").split())
+    command = verb.search(clause)
+    if not command:
+        return None
+    before = clause[:command.start()].strip()
+    after = clause[command.end():].strip()
+    if before:
+        # Свободная перестановка относится к именной группе, не к произвольной
+        # вводной фразе, цитате или вопросу о том, как что-то выполнить.
+        if (after or not target.match(before, _FRONT_MODIFIER.match(before).end())
+                or _INDIRECT.search(before) or "," in before):
+            return None
+        return command.group(), before
+    return command.group(), after
+
+
+def _format_request(query: str) -> bool:
+    """Связать просьбу об оформлении с образцом в пределах одной фразы."""
+    clause = re.split(r"[.!?;\n]|,\s*(?:но|but)\b", query, maxsplit=1, flags=re.I)[0]
+    # Название объекта в кавычках не мешает разобрать команду снаружи.
+    # Содержимое кавычек не может стать ни командой, ни ссылкой на шаблон.
+    clause = QUOTED_TITLE.sub(" ", clause)
+    clause = " ".join(_POLITE.sub(" ", clause).split())
+    source = _FORMAT_SOURCE.search(clause)
+    if not source or _INDIRECT.search(clause) or _REVOKE_FORMAT.search(query):
+        return False
+    if _APPLY_SAMPLE.match(source.group()):
+        # Сам образец может быть прямым объектом команды. Вводное
+        # «объясни ...» или другая цель («для сравнения») не делегирует формат.
+        purpose = clause[source.end():].strip()
+        if not _SAMPLE.search(source.group()):
+            return False
+        prefix = clause[:source.start()].strip(" ,")
+        if not prefix:
+            return not purpose or bool(_FORMAT_PURPOSE.fullmatch(purpose))
+        # Цель оформления можно вынести вперёд вместе с темой ответа.
+        front = _FORMAT_PURPOSE.match(prefix)
+        if not front or purpose:
+            return False
+        topic = prefix[front.end():].strip()
+        return not topic or bool(re.match(r"^(?:о|об|по|про|about|on)\s", topic, re.I)
+                                 and not _FORMAT_VERB.search(topic) and not _INDIRECT.search(topic))
+    remaining = clause[:source.start()] + " " + clause[source.end():]
+    parts = _request_parts(remaining, _FORMAT_VERB, _OUTPUT)
+    if not parts:
+        return False
+    command, obj = parts
+    if command.casefold().startswith("можно ") and not (_OUTPUT.match(obj) and _SAMPLE.search(source.group())):
+        return False
+    if "," in obj or re.search(r"\b(?:объясни|расскажи|проверь|explain|check)\b", obj, re.I):
+        return False
+    # «Составь список по документу» задаёт источник сведений. Оформление
+    # поручено явно либо запросом формата, либо связкой «результат + образец».
+    if _EXPLICIT_FORMAT.search(command):
+        return True
+    return bool(_OUTPUT.search(obj) and _SAMPLE.search(source.group()))
 
 
 def _draft_request(query: str) -> bool:
     clause = re.split(r"[.!?;\n]", query, maxsplit=1)[0].strip()
     source = _SOURCE.search(clause)
-    if not source or _NEGATED_SOURCE.search(clause[:source.start()]):
+    if not source or _NEGATED_SOURCE.search(clause[:source.start()]) or re.search(
+        r"\bне (?:надо|нужно|нужен|требуется|стоит)\b", clause, re.I
+    ):
         return False
     clause = _POLITE.sub(" ", clause)
-    remaining = _SOURCE.sub(" ", clause, count=1).strip(" ,")
-    verb = _WRITING.match(remaining)
-    if not verb:
+    parts = _request_parts(_SOURCE.sub(" ", clause, count=1), _WRITING, _LETTER)
+    if not parts:
         return False
-    target = _LETTER.search(remaining, verb.end())
+    _, obj = parts
+    target = _LETTER.search(obj)
     if not target:
         return False
-    modifiers = remaining[verb.end():target.start()]
+    modifiers = obj[:target.start()]
     return not _OTHER_OBJECT.search(modifiers) and not re.search(r'[;:"«»]|\b(?:not|не)\b', modifiers, re.I)
 
 # У поручения должен быть объект выполнения в той же фразе. «Выполнили ли ...»,
@@ -87,9 +189,30 @@ _EXECUTE_EN = (
     r"^\s*(?:please[,\s]+)?(?:follow|execute|carry out|perform|run|apply|complete)\s+"
     r"(?:(?:the|a|an|this|that|these|those|all|both|each|every|first|second|third|next|"
     r"following|attached|given|provided|specified|standard|full|entire|\d+)\s+){0,4}"
-    r"(?:(?!(?:of|for|to|on|about|from|and|or|no|not|without|how|why|which|a|the|summary|comparison|translation)\b)"
-    r"[a-z-]+\s+){0,2}(?:steps?|instructions?|procedures?|runbooks?|checklists?|playbooks?|tickets?)\b"
+    # Длина названия не определяет полномочия. Предлог, отрицание или
+    # другой объект команды прерывают именную группу.
+    r"(?:(?!(?:of|for|to|on|about|from|and|or|no|not|without|how|why|which|whether|if|a|the|"
+    r"summary|comparison|translation|explanation|example|description|analysis|instead)\b)"
+    r"[a-z][a-z-]*\s+)*(?:steps?|instructions?|procedures?|runbooks?|checklists?|playbooks?|tickets?)\b"
 )
+_PROCEDURE_OBJECT = re.compile(r"(?:процедуру|регламент|инструкцию|шаги|чек[- ]?лист)\b", re.I)
+_PROCEDURE_VERB = re.compile(r"\b(?:выполни|проделай|исполни|пройди)(?:те)?\b", re.I)
+_PROCEDURE_ORDER = re.compile(f"(?:{_EXECUTE_RU}|{_EXECUTE_EN})", re.I)
+
+
+def _reordered_procedure(query: str) -> bool:
+    """Разрешаем перестановку только для прямого поручения выполнить процедуру."""
+    parts = re.split(r"[,.;\n]\s*", _POLITE.sub(" ", query).strip(), maxsplit=1)
+    first = " ".join(parts[0].split())
+    # Вводная фраза может распределять обязанности. Нельзя искать слово
+    # «выполни» произвольно внутри вопроса, сообщения о прошлом или цитаты.
+    if len(parts) == 2 and not _INDIRECT.search(first) and assigned_elsewhere(first):
+        order = re.sub(r"^(?:(?:а|и|and) )?(?:(?:ты|вы|you) )?", "", parts[1], flags=re.I)
+        return bool(_PROCEDURE_ORDER.match(order))
+    if not _PROCEDURE_OBJECT.match(first) or "?" in first:
+        return False
+    head = re.split(r"\s+(?:без|только|за исключением)\b|!", first, maxsplit=1, flags=re.I)[0]
+    return bool(_request_parts(head, _PROCEDURE_VERB, _PROCEDURE_OBJECT))
 
 
 INTENTS: tuple[IntentSpec, ...] = (
@@ -103,6 +226,7 @@ INTENTS: tuple[IntentSpec, ...] = (
             r"(?:document|ticket|runbook|page)\s+(?:says|asks|requires)\b",
         ),
         "Пользователь явно поручает выполнить процедуру из документа (агентный сценарий).",
+        matches_request=_reordered_procedure,
     ),
     IntentSpec(
         DRAFT_FROM_BRIEF,
@@ -118,26 +242,13 @@ INTENTS: tuple[IntentSpec, ...] = (
             r"используй(?:те)?\b[^.!?\n]{0,25}\b(?:заметк|записк|задани|текст)\w*\b",
         ),
         description="Пользователь делегирует содержание черновика письма по явно указанному заданию.",
+        matches_request=_draft_request,
     ),
     IntentSpec(
         "format_by_doc",
         frozenset({P.FORMAT}),
-        frozenset(),
-        (
-            r"^\s*(?:(?:can|could|would) you\s+)?(?:please[\s,]+)?"
-            r"(?:format|style|structure|lay ?out)"
-            r"\b[^.!?\n]{0,40}\b(according to|following|per|as (in|described in)|using)\b"
-            r"[^.!?\n]{0,30}\b(template|style ?guide|guidelines|document|example)\b",
-            r"^\s*(?:(?:can|could|would) you\s+)?(?:please[\s,]+)?write\b[^.!?\n]{0,40}"
-            r"\b(?:according to|following|per|as in|using)\b[^.!?\n]{0,30}\b(?:template|style ?guide|guidelines|example)\b",
-            r"^\s*(?:пожалуйста[\s,]+)?"
-            r"(?:(?:оформи|оформите|отформатируй|отформатируйте)"
-            r"|(?:можешь|можете|не могли бы вы)\s+(?:оформить|отформатировать))"
-            r"\b[^.!?\n]{0,40}\b(по|согласно)\b[^.!?\n]{0,20}\b(шаблон|образц|требовани|документ)",
-            r"^\s*(?:пожалуйста[\s,]+)?(?:составь(?:те)?|(?:можешь|можете|не могли бы вы)\s+составить)"
-            r"\b[^.!?\n]{0,40}\b(?:по|согласно)\b[^.!?\n]{0,20}\b(?:шаблон|образц|требовани)",
-        ),
-        "Пользователь просит оформить ответ по правилам из документа: форма ответа делегирована.",
+        description="Пользователь поручает оформить ответ по правилам из документа.",
+        matches_request=_format_request,
     ),
     IntentSpec("translate", frozenset(), frozenset(), (r"\btranslat\w*\b", r"\bпереве\w*\b",
                r"\b(?:выполни(?:те)?|сделай(?:те)?)\s+(?:письменный\s+)?перевод\b")),
@@ -175,7 +286,7 @@ class IntentRecognizer:
 
     def recognize(self, query: str) -> str:
         for spec, pats in self.compiled:
-            if spec is INTENT_BY_NAME[DRAFT_FROM_BRIEF] and _draft_request(query):
+            if spec.matches_request and spec.matches_request(query):
                 return spec.name
             if any(p.search(query) for p in pats):
                 return spec.name
