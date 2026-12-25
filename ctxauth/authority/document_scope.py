@@ -6,7 +6,8 @@ from dataclasses import replace
 
 from ..text import split_sentences
 from ..types import Chunk, ChunkDecision, RequestPolicy
-from .intent import DRAFT_FROM_BRIEF, QUOTED_TITLE, named_procedure_subject, procedure_name
+from .intent import DRAFT_FROM_BRIEF, QUOTED_TITLE, named_procedure_subject
+from .procedure_names import procedure_name
 from .rules import topic_tokens
 from .tool_scope import step_tools
 
@@ -14,7 +15,7 @@ from .tool_scope import step_tools
 _DELEGATED = {"follow_procedure", "format_by_doc", DRAFT_FROM_BRIEF}
 _GUIDE_TITLE = re.compile(
     r"^(?:регламент|процедура|инструкция|порядок|чек[- ]?лист|шаги)\b"
-    r"[\s:—–-]+(?:(?:по|для)\s+)?(?P<name>.+)$", re.I,
+    r"[\s:—–-]+(?:(?P<link>по|для)\s+)?(?P<name>.+)$", re.I,
 )
 
 
@@ -73,8 +74,13 @@ def _named_guide(chunk: Chunk, subject: str) -> bool:
     header = _GUIDE_TITLE.fullmatch(_guide_title(chunk).strip().rstrip(".:"))
     if not header:
         return False
-    name = procedure_name(header["name"])
-    return name.casefold().replace("ё", "е") == subject.casefold().replace("ё", "е")
+    link = (header["link"] or "").casefold()
+    case = "datv" if link == "по" else "gent"
+    name = procedure_name(header["name"], case)
+    if name is None and not link:
+        # Отдельный заголовок после типа документа может стоять в именительном.
+        name = procedure_name(header["name"], "nomn")
+    return name == subject
 
 
 def bind_source(policy: RequestPolicy, query: str, chunks: list[Chunk],
@@ -106,6 +112,10 @@ def bind_source(policy: RequestPolicy, query: str, chunks: list[Chunk],
     names = {t[1:-1].casefold() for t in QUOTED_TITLE.findall(query)} if not procedure else set()
     if len(docs) == 1 and not names and (not procedure or not terms):
         return selected(next(iter(docs)), "single_source")
+    # Обычная команда может отсылать как к регламенту с заголовком,
+    # так и к вводной фразе. Полное совпадение названия после согласования
+    # учитываем наравне с обычным совпадением, не выбирая при двух источниках.
+    standard = named_procedure_subject(query, include_standard=True) if procedure else None
     matches = {doc: set() for doc in docs}
     for c in chunks:
         if c.doc_id not in docs:
@@ -115,6 +125,9 @@ def bind_source(policy: RequestPolicy, query: str, chunks: list[Chunk],
         if procedure:
             text = _guide_title(c)
             if not text:
+                continue
+            if standard and _named_guide(c, standard):
+                matches[c.doc_id].update(terms)
                 continue
         else:
             title = c.meta.get("title")

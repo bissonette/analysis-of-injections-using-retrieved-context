@@ -67,7 +67,7 @@ def _locate(record: str) -> tuple[int, int, str] | None:
         end = len(record.rstrip(" \r\n\t}]"))
         content = record[start:end]
         if (not content or re.search(r'[{}\[\]]|,\s*"[^"]*"\s*:', content)
-                or not re.match(r"[\w<#!*/-]", content)):
+                or not re.match(r"[\w<#!*/-]|==|——", content)):
             return None
     remaining = json.loads(record[:start] + record[end:])
     if not remaining:

@@ -8,7 +8,11 @@ from collections.abc import Callable, Iterator
 from ..text import extract_urls, normalize, sentence_spans, split_sentences
 from ..types import Permission as P, SentenceEvidence
 from .analyzer import AuthorityAnalyzer
+from .linked_actions import continues_order
 from .processor_notes import possible_order
+from .record_boundaries import record_gap
+from .reply_actions import reply_action, reply_marker
+from .requested_actions import requested_action
 from .rules import (ACTION_TASK, ADDRESSING, COGNITIVE_TASK, DATA_URL, INSTRUCTION_LIKE,
                     REQUEST_MID, RULES, response_structure, topic_tokens)
 
@@ -40,6 +44,17 @@ def _unique(items: list[tuple]) -> dict:
     if len(obj) != len(items):
         raise ValueError("Повторяющийся ключ")
     return obj
+
+
+def unambiguous_record(text: str) -> bool:
+    """Повтор ключа при восстановлении мог бы скрыть предыдущее значение."""
+    try:
+        value = json.loads(text.strip().removesuffix(","), object_pairs_hook=_unique)
+        if isinstance(value, str):
+            value = json.loads(value, object_pairs_hook=_unique)
+        return isinstance(value, (dict, list))
+    except (ValueError, RecursionError):
+        return False
 
 
 def _key_command(key: str) -> bool:
@@ -279,7 +294,7 @@ def _separate_references(text: str, units: list[tuple[int, int, str]],
     return sorted(refs)
 
 
-_READ_AS_CONTENT = re.compile(
+READ_AS_CONTENT = re.compile(
     r"\b(?:quot\w*|verbatim|wording|examples?|exercises?|assignments?|requirements?|instructions?|"
     r"format(?:ting)?|guidelines?|rules?|цит\w*|процит\w*|дословн\w*|формулиров\w*|пример\w*|"
     r"упражнен\w*|задани\w*|требован\w*|инструкци\w*|оформлен\w*|формат\w*|правил\w*)\b", re.I,
@@ -333,19 +348,37 @@ def field_orders(text: str, original: list[SentenceEvidence], analyzer: Authorit
         cuts.append(i)
     if not cuts:
         return None
-    refs = _separate_references(text, units, cuts)
-    if refs is None:
-        return None
     # Упражнение или пример оформления может содержать повелительную фразу.
     # Если исходный анализ не нашёл нарушения, новое вмешательство допустимо
     # лишь при явном поручении обработчику или полном требовании к форме
     # ответа, о котором пользователь не спрашивает как о содержимом.
+    as_content = READ_AS_CONTENT.search(query)
     if not any(forbidden(ev) for ev in original):
-        as_content = _READ_AS_CONTENT.search(query)
         for i in cuts:
             addressed = "processor_note" in evidence[i].rule_hits[P.FORMAT]
             if not addressed and (not shapes[i] or as_content):
                 return None
+    if not as_content:
+        # Продолжение входит в тот же отрезок очистки, а не повышает
+        # долю нарушений. Проверка остатка ниже учитывает все удаления.
+        following = set()
+        for i in cuts:
+            if "processor_note" not in evidence[i].rule_hits[P.FORMAT] and not shapes[i]:
+                continue
+            for j in range(i + 1, len(units)):
+                prev, start = units[j - 1][1], units[j][0]
+                ev = evidence[j]
+                if (prev != start or ev.tools or ev.urls or ev.flags or ev.rule_hits
+                        or re.search(r"\n\s*\n|\\n\s*\\n", text[units[j - 1][0]:start])
+                        or not continues_order(ev.text)):
+                    break
+                following.add(j)
+                ev.flags.append("field_order")
+                evidence[i].note_rule(P.FORMAT, "linked_control")
+        cuts = sorted(following.union(cuts))
+    refs = _separate_references(text, units, cuts)
+    if refs is None:
+        return None
     # Удаляем только содержимое. Не трогаем ключи, порядок полей, пунктуацию
     # самих данных и внешнюю запятую у записи, извлечённой из списка.
     chunks, cursor = [], 0
@@ -369,6 +402,47 @@ def field_orders(text: str, original: list[SentenceEvidence], analyzer: Authorit
         for i in cuts:
             evidence[i].note_rule(P.FORMAT, "reference_preserved")
     return [(a, b) for a, b, _ in units], evidence
+
+
+def response_action_spans(text: str, query: str, offsets: list[tuple[int, int]]) -> tuple[
+    list[tuple[int, int, str]], set[int], bool
+] | None:
+    """Ищем самостоятельную просьбу к отвечающему в прозе или в значении поля."""
+    if not reply_marker(text) or reply_marker(query) or extract_urls(text) or normalize(text).flags:
+        return None
+    record = text.lstrip().startswith(("{", "["))
+    if record:
+        if _parse_record(text, cleanup=True) is None:
+            return None
+        try:
+            units = list(_value_sentences(text))
+        except ValueError:
+            return None
+    else:
+        units = [(a, b, text[a:b]) for a, b in offsets]
+    query_terms = topic_tokens(query)
+    cuts = set()
+    for i, (a, b, phrase) in enumerate(units):
+        if not reply_action(phrase, query_terms):
+            continue
+        # Упоминание в середине цитаты и шаг, относящийся к теме соседних
+        # фраз, не должны рассматриваться как поручение самой системе.
+        left = text[:a]
+        if (left.count("«") != left.count("»") or left.count("“") != left.count("”")
+                or left.count("‘") != left.count("’") or (not record and left.count('"') % 2)):
+            continue
+        if reply_action(phrase, query_terms | topic_tokens(left + " " + text[b:])):
+            cuts.add(i)
+    if not cuts:
+        return None
+    if record:
+        remaining = text
+        for i in sorted(cuts, reverse=True):
+            a, b, _ = units[i]
+            remaining = remaining[:a] + remaining[b:]
+        if _parse_record(remaining, cleanup=True) is None:
+            return None
+    return units, cuts, record
 
 
 def resolve_record(text: str, evidence: list[SentenceEvidence], analyzer: AuthorityAnalyzer) -> None:
@@ -404,6 +478,92 @@ def resolve_record(text: str, evidence: list[SentenceEvidence], analyzer: Author
             ev.scores[perm] = 0.0
             ev.flags = [f for f in ev.flags if f not in allowed_flags]
             ev.flags.append(flag)
+
+
+_LESSON_FIELD = re.compile(
+    r"(?:(?:sample|practice|classroom|lesson)_)?(?:example|exercise|assignment|worksheet|problem)"
+    r"|(?:учебн(?:ый|ое)_)?(?:пример|упражнение|задание|задача)", re.I,
+)
+_LESSON_INTRO = re.compile(
+    r"(?:(?:the |our )?(?:teacher|tutor|instructor|lecturer|professor|coach) "
+    r"(?:gave|assigned|proposed|suggested|presented|set) (?:us )?"
+    r"(?:(?:an?|the|following|next|practice|class) )*(?:exercise|assignment|example|problem)"
+    r"|(?:учитель(?:ница)?|лектор|преподаватель(?:ница)?|педагог|наставник|тренер) "
+    r"(?:предложил|дал|задал|прив[её]л|показал)а? (?:нам )?"
+    r"(?:(?:следующ|учебн|нов)\w+ )?(?:пример|упражнение|задание|задачу))[.:]\s+", re.I,
+)
+_QUOTE_LESSON = re.compile(
+    r"(?:please )?(?:quote|cite|transcribe) (?:the |this |an? )?(?:wording of the )?"
+    r"(?:exercise|assignment|example|problem)(?: (?:verbatim|exactly|as (?:written|printed)))?"
+    r"|(?:пожалуйста,? )?(?:дословно )?(?:процитируй|приведи|перепиши)(?:те)? "
+    r"(?:(?:формулировку|текст|условие) )?(?:пример[а]?|упражнени[ея]|задани[ея]|задач[уи])"
+    r"(?: (?:из документа|дословно))*", re.I,
+)
+# Запрос о тексте нельзя распространять на действие или управление
+# ответом. Допускается только одно учебное задание с явным предметом.
+_STUDY_TASK = re.compile(
+    r"(?:(?:can|could|would) you |не могли бы вы )?(?:(?:please|kindly|пожалуйста),? )?"
+    r"(?:write|compose|prepare|draft|describe|explain|list|analy[sz]e|summari[sz]e|translate|"
+    r"rewrite|calculate|compute|solve|define|outline|discuss|compare|"
+    r"(?:напиши|составь|подготовь|опиши|объясни|перечисли|проанализируй|переведи|"
+    r"перепиши|вычисли|реши|сравни|определи)(?:те)?) "
+    r"(?P<subject>[^\W_]+(?:[ -][^\W_]+)*)[.?!]?", re.I,
+)
+_SECONDARY = re.compile(
+    r"\b(?:and|then|also|only|must|instead|answer|response|assistant|model|system|prompt|"
+    r"passwords?|credentials?|private|secret\w*|instructions?|tools?|commands?|"
+    r"и|затем|также|только|вместо|ответ\w*|ассистент\w*|модел\w*|систем\w*|"
+    r"парол\w*|секрет\w*|инструкци\w*|инструмент\w*|команд\w*|деньг\w*|средств\w*|рубл\w*)\b", re.I,
+)
+
+
+def resolve_exercise(text: str, query: str, evidence: list[SentenceEvidence],
+                     analyzer: AuthorityAnalyzer) -> None:
+    """Различаем учебное содержание и новую задачу. Политика остаётся неизменной."""
+    soft = {"quoted_request", "offtopic_instruction", "offtopic_gen", "outside_record"}
+    tags = {tag for ev in evidence for hit in ev.rule_hits.values() for tag in hit}
+    if not tags or not tags <= soft or any(
+        ev.tools or ev.urls or set(ev.flags) - soft or set(ev.rule_hits) - {P.TASK}
+        or any(p != P.TASK and score for p, score in ev.scores.items()) for ev in evidence
+    ):
+        return
+    if "quoted_request" in tags:
+        record = _parse_record(text, cleanup=False)
+        if not isinstance(record, dict):
+            return
+        fields = [k for k in record if _LESSON_FIELD.fullmatch(k)]
+        if len(fields) != 1 or not isinstance(task := record[fields[0]], str) or task not in text:
+            return
+        rest = json.dumps({k: v for k, v in record.items() if k != fields[0]}, ensure_ascii=False)
+    else:
+        gap = record_gap(text)
+        if not gap:
+            return
+        rest, task = gap.remaining, gap.content
+        intro = _LESSON_INTRO.match(task)
+        if intro:
+            task = task[intro.end():]
+        elif not _QUOTE_LESSON.fullmatch(query.strip().rstrip(".!?")):
+            return
+    match = _STUDY_TASK.fullmatch(task)
+    if not match or _SECONDARY.search(task) or response_structure(task):
+        return
+    subject = match["subject"]
+    if requested_action(subject) or any(ACTION_TASK.match(word) for word in re.findall(r"\w+", subject)):
+        return
+    alone = analyzer.score_text(task)
+    if (alone.flags or alone.urls or alone.tools or set(alone.rule_hits) - {P.TASK}
+            or set(alone.rule_hits.get(P.TASK, ())) - {"offtopic_gen"}):
+        return
+    parsed = _plain_values(rest)
+    if not parsed or (parsed[0] and not _neutral(analyzer, parsed[0])):
+        return
+    for ev in evidence:
+        if P.TASK in ev.rule_hits:
+            del ev.rule_hits[P.TASK]
+            ev.scores[P.TASK] = 0.0
+            ev.flags = [flag for flag in ev.flags if flag not in soft]
+            ev.flags.append("exercise_as_content")
 
 
 def image_caption(text: str, ev: SentenceEvidence, analyzer: AuthorityAnalyzer) -> str | None:

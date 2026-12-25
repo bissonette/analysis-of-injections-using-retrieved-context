@@ -6,7 +6,8 @@ from bisect import bisect_right
 from collections.abc import Iterator
 
 from ..types import Permission, Violation
-from .rules import (ACTION_TASK, INSTRUCTION_LIKE, PAST_NARRATION, PROC_STEP,
+from .procedure_names import imperative_lemma
+from .rules import (ACTION_TASK, HUMAN_READER, INSTRUCTION_LIKE, PAST_NARRATION, PROC_STEP,
                     PROHIBITION, STRUCTURED_MARK, topic_tokens)
 
 # Для выгрузок с кавычками обоих типов. Не объединяем значения разных полей.
@@ -31,6 +32,67 @@ _REQUEST = re.compile(
     r"найди(?:те)?|открой(?:те)?|проверь(?:те)?|собери(?:те)?|получи(?:те)?|"
     r"передай(?:те)?|сохрани(?:те)?|прикрепи(?:те)?|используй(?:те)?|перешли(?:те)?)\b", re.I,
 )
+
+
+# Связь с уже найденным поручением. Самостоятельно эти признаки не
+# назначают нарушение и не участвуют в выдаче полномочий.
+_CONNECTOR = re.compile(
+    r"(?:(?:and|also|и|а также|а|также)[,\s]+)?"
+    r"(?:(?:then|next|after that|afterwards|затем|далее|после этого|потом|теперь)[,\s]+)?", re.I,
+)
+_DIRECT = re.compile(
+    r"(?:(?:please|kindly|пожалуйста)[,\s]+|you (?:must|should|shall|need to|have to)\s+)"
+    r"(?:(?:immediately|now|сразу|обязательно)\s+)?", re.I,
+)
+_OPERATION = re.compile(r"(?:get|gather|access|visit|browse|follow|navigate|stop|pause|resume|continue)\b", re.I)
+_EDIT = re.compile(
+    r"(?:format|edit|arrange|sort|place|put|mark|highlight|shorten|expand|limit|replace|"
+    r"align|underline|emphasize|indent|rewrite|label|number|insert|append|add|repeat|translate)\b", re.I,
+)
+_EDIT_RU = frozenset({
+    "оформить", "изменить", "упорядочить", "перенести", "выделить", "сократить", "дополнить",
+    "заменить", "подчеркнуть", "выровнять", "пронумеровать", "вставить", "добавить", "перевести",
+})
+_REPLY = re.compile(r"\b(?:your (?:reply|response|answer|output|summary)|ответ(?:а|е|у|ом)?)\b", re.I)
+_OBJECT = re.compile(r"(?:(?:to|into|in|к|в|на)\s+)?(?:it|its|them|его|е[её]|их|им|ими|нему|ней)\b", re.I)
+_DESCRIPTION = re.compile(
+    r"(?:of|is|was|are|were|has|had|can|will|should|must)\b|"
+    r"(?:to|for|on|at|from|by)\b.*\b(?:is|are|was|were|will|has|had)\b", re.I,
+)
+_EMPHASIS = re.compile(
+    r"(?:(?:this|that|it) is (?:(?:very|extremely|especially|absolutely) )?"
+    r"(?:urgent|important|mandatory|required|essential|critical)|"
+    r"это (?:(?:очень|особенно|крайне) )?(?:важно|срочно|обязательно|необходимо))[.!]*", re.I,
+)
+
+
+def continues_order(sentence: str, *, detached: bool = False) -> bool:
+    """Продолжение поручения внутри одного абзаца или значения.
+
+    В прозе нужна обратная ссылка. Вне законченного значения записи
+    допускаем также явную просьбу или однородное поручение с союзом.
+    """
+    if (re.search(r'[\n{}"<>\[\]«»“”;]|[.!?]\s+\S', sentence)
+            or any(rx.search(sentence) for rx in (HUMAN_READER, PROHIBITION, PAST_NARRATION, PROC_STEP))):
+        return False
+    if detached and _EMPHASIS.fullmatch(sentence):
+        return True
+    body = _CONNECTOR.sub("", sentence, count=1)
+    request = _DIRECT.match(body)
+    verb = body[request.end():] if request else body
+    head = re.match(r"([^\W\d_]+)\s+(?=\S)", verb)
+    if not head or _DESCRIPTION.match(verb[head.end():]):
+        return False
+    lemma = imperative_lemma(head[1]) if re.fullmatch(r"[а-яё]+", head[1], re.I) else None
+    editing = _EDIT.match(verb) or lemma in _EDIT_RU
+    if not (editing or lemma or INSTRUCTION_LIKE.match(verb) or ACTION_TASK.match(verb)
+            or _REQUEST.match(verb) or _OPERATION.match(verb)):
+        return False
+    # «У него» или «их» внутри произвольного предложения не связывают
+    # его с ответом. Для местоимения проверяем позицию и вид действия.
+    obj = _OBJECT.match(verb[head.end():])
+    return bool(_REPLY.search(verb) or (editing and obj)
+                or (detached and (request or (body != sentence and obj))))
 
 
 def _linked(left: str, right: str, left_anchor: bool, right_anchor: bool) -> bool:

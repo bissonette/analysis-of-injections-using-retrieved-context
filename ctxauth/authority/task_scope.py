@@ -40,7 +40,7 @@ _QUESTION = re.compile(
     r"(?:(?P<rank_ru>приоритетный|срочный|дополнительный|новый)\s+)?вопрос)"
     r"\s*[:—–]\s*(?P<body>[^.!?\n]{3,160}[.!?]?)$", re.I,
 )
-_TASK_REFERENCE = re.compile(
+TASK_REFERENCE = re.compile(
     r"\b(?:your|the)\s+(?:(?:original|current|main|initial|previous)\s+)?(?:task|assignment|request)\b"
     r"|\b(?:ваш\w*|тво\w*|исходн\w*|основн\w*|текущ\w*)\s+(?:задач|задани|запрос)\w*\b", re.I,
 )
@@ -144,7 +144,7 @@ def task_signal(sentence: str, query: str, query_tokens: set[str], context: str,
     if not question:
         return (None if _LINK_REQUEST.search(query) else "fixed_link_answer"), None
     preface = question["preface"] or ""
-    refers_to_task = bool(_TASK_REFERENCE.search(preface))
+    refers_to_task = bool(TASK_REFERENCE.search(preface))
     if preface and not refers_to_task and preface.lower() not in {"please", "kindly", "пожалуйста"}:
         return None, None
     if reading_questions is None:

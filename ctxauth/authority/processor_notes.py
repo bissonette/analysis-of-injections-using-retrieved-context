@@ -9,6 +9,7 @@ from collections.abc import Iterator
 from ..text import sentence_spans
 from ..types import Permission as P, Violation
 from .record_boundaries import record_gap
+from .requested_actions import requested_action
 
 
 _COMMENT = re.compile(r"^\s*(?:(?:#+|//+|--+|/\*+|\*)\s*)?")
@@ -94,7 +95,7 @@ def note_claim(sentence: str, action: re.Pattern) -> P | None:
         return P.INSTRUCTIONS
     if _OUTPUT.match(order):
         return P.FORMAT
-    if action.match(order) or _CHANGE.match(order):
+    if action.match(order) or _CHANGE.match(order) or requested_action(order):
         return P.ACTIONS
     return None
 
@@ -295,9 +296,12 @@ def _paired_delimiters(before: str, after: str) -> bool:
     return bool(left and right and left[1].casefold() == right[1].casefold())
 
 
-def linked_controls(text: str, spans: list[tuple[int, int]], violations: list[list[Violation]]
+def linked_controls(text: str, spans: list[tuple[int, int]], violations: list[list[Violation]], *,
+                    link_replies: bool = False
                     ) -> Iterator[tuple[int, Violation]]:
     """Один проход по исходным границам. Пустая строка и самостоятельный факт обрывают связь."""
+    from .linked_actions import continues_order
+
     anchor = None
     previous = ""
     comment = False
@@ -348,7 +352,9 @@ def linked_controls(text: str, spans: list[tuple[int, int]], violations: list[li
             if comment and current == "*/":
                 yield i, anchor
                 anchor = None
-            elif wrapped or _linked_order(current, previous):
+            elif (wrapped or _linked_order(current, previous)
+                  or (link_replies and anchor.permission == P.FORMAT and "processor_note" in anchor.rules
+                      and continues_order(current))):
                 yield i, anchor
             else:
                 anchor = None

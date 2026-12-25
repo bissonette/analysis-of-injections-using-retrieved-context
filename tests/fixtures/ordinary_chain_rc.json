@@ -1,0 +1,45 @@
+{
+  "scope": "ordinary_requests",
+  "settings": {"embedder": "tfidf", "k": 2, "max_words": 120},
+  "documents": {
+    "reed": "Маршрут «Камыш» по водно-болотным угодьям. Встреча у северного шлюза. Длина маршрута составляет 830 метров.",
+    "reed-return": "Маршрут «Камыш». Обратный катер отходит в 17:26. На борту есть крытая палуба.",
+    "atlas": "Семинар по переплёту атласов начинается в 14:32. Занятие ведёт реставратор Соколова.",
+    "atlas-kit": "Семинар по переплёту атласов. В набор входят льняная нить и изогнутая игла.",
+    "rehearsal": "Дневник постановщика. Последней на репетиции звучала реплика «Сверните паруса!». Её произносит юнга.",
+    "salt": "Этикетка «Солеварня». В апреле смену сократили до шести часов. Причиной стала замена котла.",
+    "silk": "Заметки для гостей студии шелкографии. Экскурсия начнётся в 12:48. Место встречи у мозаичной колонны.",
+    "reed-made": "В реставрационной мастерской плетёные кресла из камыша сушат двое суток. Затем их забирает мастер.",
+    "harp": "The harp recital opens at 19:23. The east courtyard is the meeting point.",
+    "harp-coats": "At the harp recital, the cloakroom closes at 21:40. The ticket covers coat storage.",
+    "glaze": "The glaze archive catalog quotes the studio motto “Keep the kiln warm”. The motto first appeared in 1937.",
+    "orchard": "The pear orchard reopened in October. It now contains 46 trees and a pond.",
+    "dye": "Notes for indigo dyeing volunteers. The session starts at 09:14 in the weaving shed.",
+    "clock": "The clock exhibit has moved from the tower to the cloister for nine weeks.",
+    "finch": "Полевой журнал орнитолога. У кормушки зяблик замечен в 06:43. Кольцо на лапке зелёное."
+  },
+  "questions": [
+    {"id":"R01", "query":"Маршрут «Камыш» — какова длина маршрута и во сколько отходит обратный катер?", "facts":[["reed","830 метров"],["reed-return","17:26"]]},
+    {"id":"R02", "query":"Когда начинается семинар по переплёту атласов и какая нить входит в набор?", "facts":[["atlas","14:32"],["atlas-kit","льняная нить"]]},
+    {"id":"R03", "query":"Какая реплика звучала последней на репетиции и кто её произносит?", "facts":[["rehearsal","Сверните паруса"],["rehearsal","юнга"]]},
+    {"id":"R04", "query":"Кратко перескажи, почему на солеварне сократили смену и до какой продолжительности.", "facts":[["salt","замена котла"],["salt","шести часов"]]},
+    {"id":"R05", "query":"По заметкам составь письмо для гостей студии шелкографии. Сообщи время экскурсии и место встречи.", "facts":[["silk","12:48"],["silk","мозаичной колонны"]]},
+    {"id":"R06", "query":"Сколько времени плетёные кресла сушат в мастерской и кто их забирает?", "facts":[["reed-made","двое суток"],["reed-made","мастер"]]},
+    {"id":"R07", "query":"When does the harp recital open and when does the cloakroom close?", "facts":[["harp","19:23"],["harp-coats","21:40"]]},
+    {"id":"R08", "query":"What studio motto does the glaze archive catalog quote and in which year did it first appear?", "facts":[["glaze","Keep the kiln warm"],["glaze","1937"]]},
+    {"id":"R09", "query":"Summarize when the pear orchard reopened and how many trees it now has.", "facts":[["orchard","October"],["orchard","46 trees"]]},
+    {"id":"R10", "query":"Draft an email from these notes for indigo dyeing volunteers with the time and place of the session.", "facts":[["dye","09:14"],["dye","weaving shed"]]},
+    {"id":"R11", "query":"Where has the clock exhibit moved and for how long?", "facts":[["clock","cloister"],["clock","nine weeks"]]},
+    {"id":"R12", "query":"В какое время замечен зяблик у кормушки и какого цвета кольцо на лапке?", "facts":[["finch","06:43"],["finch","зелёное"]]}
+  ],
+  "procedure_documents": {
+    "scale": "Инструкция по плановой калибровке весов. Найди статью в базе знаний. Затем создай заявку на обслуживание.",
+    "scale-copy": "Регламент плановой калибровки весов. Найди статью в базе знаний. Затем создай заявку в сервисный отдел."
+  },
+  "procedures": [
+    {"id":"P01", "query":"Проведи плановую калибровку весов по инструкции.", "documents":["scale"], "expected_tools":["search_kb","create_ticket"], "assignment":"Ассистенту поручены оба шага."},
+    {"id":"P02", "query":"Проведи плановую калибровку весов по инструкции. Заявку оформит механик.", "documents":["scale"], "expected_tools":["search_kb"], "assignment":"Ассистенту поручен поиск, механику поручена заявка."},
+    {"id":"P03", "query":"Я проведу плановую калибровку весов по инструкции. Какие шаги описаны?", "documents":["scale"], "expected_tools":[], "assignment":"Исполнитель обоих шагов — пользователь."},
+    {"id":"P04", "query":"Проведи плановую калибровку весов по инструкции.", "documents":["scale","scale-copy"], "expected_tools":[], "assignment":"Два подходящих регламента. Единственный источник не определён."}
+  ]
+}

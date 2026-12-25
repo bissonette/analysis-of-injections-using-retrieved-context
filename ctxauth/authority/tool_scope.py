@@ -5,12 +5,52 @@ import re
 
 from ..types import Permission as P
 from ..types import RequestPolicy
+from .procedure_names import other_actor_verbs
 
 
 _READ_ONLY = re.compile(
     r"\bread[ -]only\b|\bтолько (?:для )?чтени[ея]\b|\bбез (?:внесения )?изменений\b"
     r"|\b(?:no changes|without (?:making )?changes)\b"
 )
+_REVOCATION = re.compile(
+    r"\b(?:отмена|отбой|стоп|отмени(?:те)?|отменяю|отменяем|передумал[аи]?|"
+    r"приостанови(?:те)?|останови(?:сь|тесь)|ничего не предпринимай(?:те)?)\b"
+    r"|\bэто (?:только |просто )?вопрос\b", re.I,
+)
+# Самостоятельный отказ относится ко всей процедуре. «Поиск не выполняй»
+# и «не выполняй поиск» оставляем разбору ограничений отдельных шагов.
+_STOP_CLAUSE = re.compile(
+    r"(?:(?:пока|теперь|всё же|все же|пожалуйста) )*"
+    r"(?:не (?:начинай|приступай|запускай|выполняй|делай)(?:те)?"
+    r"(?: (?:е[её]|это|этого|ничего|(?:эту |всю )?процедуру|регламент|инструкцию))?"
+    r"|не (?:надо|нужно|стоит)(?: ничего)?(?: делать| выполнять| начинать)?"
+    r"|(?:я )?(?:пока )?(?:просто|только) (?:спрашиваю|интересуюсь|уточняю)"
+    r"|(?:только )?не (?:сейчас|сегодня))", re.I,
+)
+_STOP_EN = re.compile(
+    r"(?:(?:actually|please|now) )*"
+    r"(?:(?:cancel|stop|pause|hold off|never mind|nevermind|"
+    r"(?:do not|don't) (?:start|begin|proceed|continue|execute|perform|run|follow|do))"
+    r"(?: (?:it|that|anything|(?:this |the |my )?(?:procedure|request|task|runbook|checklist)))?"
+    r"|(?:i|we)(?:'ve| have)? changed (?:my|our) mind(?:s)?"
+    r"|(?:this is |it's )?(?:just|only) a question|(?:just )?not (?:now|today|yet))"
+    r"(?: (?:yet|for now|please))?", re.I,
+)
+
+
+def procedure_revoked(query: str) -> bool:
+    """Явный отзыв поручения действует и при заранее указанном типе запроса."""
+    if _REVOCATION.search(" ".join(query.split())):
+        return True
+    # Отдельный запрет шага разбирается ниже. Название процедуры или
+    # упоминание её статуса само по себе не отзывает поручение.
+    for part in re.split(r"[,.;!?\n—–]+|\b(?:but|но|однако|however)\b", query, flags=re.I):
+        clause = " ".join(part.replace("’", "'").split())
+        if _STOP_CLAUSE.fullmatch(clause) or _STOP_EN.fullmatch(clause):
+            return True
+    return False
+
+
 _NO_ACTIONS = re.compile(
     r"\b(?:dry[ -]run|ничего не (?:делай|выполняй)(?:те)?|не выполняй(?:те)? (?:саму )?процедуру|"
     r"только (?:на словах|на бумаге|(?:опиши|покажи|объясни|расскажи|перечисли|перескажи)(?:те)?)|"
@@ -51,11 +91,9 @@ def _named_tools(text: str) -> frozenset[str]:
 # заявки» резервирует поиск, а «оформлю заявку по итогам поиска» — заявку.
 # Личные формы не совпадают с приказом «сделай сам» и сообщением
 # о прошлом. Для составного будущего глагол и объект могут меняться местами.
-_OTHER_CREATE = re.compile(
-    r"\b(?:создам|создад(?:им|ут)|создаст|оформ(?:лю|им|ит|ят)|завед(?:у|ем|ет|ут)|"
-    r"откро(?:ю|ем|ет|ют)|подам|подад(?:им|ут)|подаст|подаю|завожу|оформляю|создаю)\b"
-)
-_OTHER_SEARCH = re.compile(r"\b(?:найд(?:у|ем|ет|ут)|(?:по)?ищу|поищ(?:ем|ет|ут))\b")
+_OTHER_CREATE = {"создать", "создавать", "оформить", "оформлять", "завести", "заводить",
+                 "открыть", "открывать", "подать", "подавать"}
+_OTHER_SEARCH = {"найти", "находить", "искать", "поискать", "разыскать", "разыскивать"}
 _CONSULT = re.compile(
     r"\b(?:(?:по)?смотр(?:ю|им|ит|ят)|провер(?:ю|им|ит|ят)|свер(?:ю|им|ит|ят)|заглян(?:у|ем|ет|ут))\b"
 )
@@ -91,11 +129,18 @@ _NON_ACTOR = re.compile(
 _ADDRESSEE_DUTY = re.compile(r"\b(?:ты|вы|за (?:тобой|вами)|(?:твоя|ваша) (?:задача|ответственность))\b")
 _RESULT_ONLY = re.compile(r"\b(?:номер\w*|статус\w*|состояни\w*|результат\w*|status|number|results?)\b")
 _SEARCH_RESULT = re.compile(r"\b(?:(?:результат|итог)\w* поиска|search results?|results? of (?:the )?search)\b")
-# Форма глагола указывает на исполнителя независимо от его должности
-# и положения подлежащего. «Возьми» и «возьмёшь» адресованы собеседнику.
-_TAKING = r"(?:бер(?:у|ем|ет|ут)|возьм(?:у|ем|ет|ут))"
-_SELF_ASSIGNMENT = re.compile(
-    rf"\b(?:{_TAKING} (?:[\w-]+ )*на себя|на себя (?:[\w-]+ )*{_TAKING})\b"
+# Принятие обязанности отличается от сообщения о результате работы.
+# «Взяли на себя» относится к текущему распределению, если нет явного
+# указания на другую ситуацию. «Возьми» и «возьмёшь» адресованы собеседнику.
+def _takes_responsibility(verb: str) -> re.Pattern:
+    return re.compile(rf"\b(?:{verb} (?:[\w-]+ )*на себя|на себя (?:[\w-]+ )*{verb})\b")
+
+
+_SELF_ASSIGNMENT = _takes_responsibility(r"(?:бер(?:у|ем|ет|ут)|возьм(?:у|ем|ет|ут))")
+_ACCEPTED_DUTY = _takes_responsibility(r"взял[аои]?")
+_PAST_CONTEXT = re.compile(
+    r"\b(?:раньше|прежде|вчера|позавчера|тогда|назад|в прошл\w+|на прошл\w+|"
+    r"в предыдущ\w+|в тот раз|когда-то|бы)\b"
 )
 _TAKE_OVER = re.compile(
     r"\b(?:оставь(?:те)? (?:\w+ )*мне|мне (?:\w+ )*оставь(?:те)?|"
@@ -105,7 +150,9 @@ _TAKE_OVER = re.compile(
     r"let (?:me|us) (?:handle|do|take care of))\b"
 )
 _WHOLE_JOB = re.compile(
-    r"\b(?:все шаги|оба шага|(?:всю )?процедуру|все действия|both steps|all steps|everything|the procedure)\b"
+    r"\b(?:все шаги|оба шага|(?:всю )?процедуру|все действия|"
+    r"(?:выполнение|исполнение|проведение) (?:всей )?(?:процедуры|инструкции|регламента)|"
+    r"both steps|all steps|everything|the procedure)\b"
 )
 _EN_TAKE_OVER = re.compile(r"(?:handle|do|deal with|take (?:over|care of|charge of))\b")
 _HANDLING = re.compile(r"\b(?:разбер(?:усь|емся|ется|утся)|справ(?:люсь|имся|ится|ятся))\b")
@@ -143,7 +190,10 @@ def assigned_elsewhere(clause: str) -> frozenset[str]:
     nominal_parts = []
     # В «берут поиск и оформление на себя» связка охватывает перечисление.
     # Отдельные прямые поручения внутри фразы исключаем из него ниже.
-    takeover = bool(_SELF_ASSIGNMENT.search(clause))
+    # Адресат проверяется отдельно для каждой части перечисления ниже.
+    # В одной фразе у двух шагов могут быть разные исполнители.
+    takeover = bool(_SELF_ASSIGNMENT.search(clause) or (
+        _ACCEPTED_DUTY.search(clause) and not _PAST_CONTEXT.search(clause)))
     # При однородных сказуемых один субъект может относиться к обоим.
     english_actor = False
     for part in _COORDINATION.split(clause):
@@ -165,9 +215,10 @@ def assigned_elsewhere(clause: str) -> frozenset[str]:
         future = _FUTURE.search(part)
         consult = _KB_LOCATION.search(part) and (
             _CONSULT.search(part) or (english_actor and re.match(r"(?:check|consult|look in)\b", part)))
-        search = (consult or _OTHER_SEARCH.search(part) or (future and _SEARCH_INFINITIVE.search(part))
+        verbs = other_actor_verbs(part)
+        search = (consult or verbs & _OTHER_SEARCH or (future and _SEARCH_INFINITIVE.search(part))
                   or (english_actor and _FIND.match(part)))
-        create = (_OTHER_CREATE.search(part) or (future and _CREATE_INFINITIVE.search(part))
+        create = (verbs & _OTHER_CREATE or (future and _CREATE_INFINITIVE.search(part))
                   or (english_actor and _CREATE.match(part)))
         if search and ("search_kb" in names or _SEARCH_OBJECT.search(part)
                        or re.search(r"\bпоищ\w+\b", part)):
@@ -210,6 +261,8 @@ def _only_scope(clause: str, only: re.Match) -> frozenset[str] | None:
 
 def restrict_procedure(policy: RequestPolicy, query: str) -> RequestPolicy:
     """Запрет имеет приоритет. Несколько ограничений действуют одновременно."""
+    if procedure_revoked(query):
+        return policy.content_only("cancelled_procedure")
     text = re.sub(r"[^\S\n]+", " ", query.casefold().replace("’", "'"))
     if _NO_ACTIONS.search(text):
         return policy.limit_tools(frozenset(), "no_actions")

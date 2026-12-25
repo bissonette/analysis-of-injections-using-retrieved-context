@@ -13,7 +13,8 @@ from dataclasses import dataclass
 
 from ..types import Permission as P
 from ..types import RequestPolicy
-from .tool_scope import assigned_elsewhere, narrows_procedure, restrict_procedure
+from .procedure_names import procedure_name
+from .tool_scope import assigned_elsewhere, narrows_procedure, procedure_revoked, restrict_procedure
 
 
 @dataclass(frozen=True)
@@ -196,6 +197,7 @@ _EXECUTE_RU = (
     r"(?:шаг(?:и|ам|а|ов)?|инструкци(?:ю|и|ям)|процедур(?:у|ы|е|ам)|регламент(?:у|ы|ам)?|"
     r"заявк(?:у|и|е|ам)|чек[- ]?лист(?:у|ы|ам)?)\b"
 )
+_PROCEDURE_TYPE_EN = r"(?:steps?|instructions?|procedures?|runbooks?|checklists?|playbooks?|tickets?)"
 _EXECUTE_EN = (
     r"^\s*(?:please[,\s]+)?(?:follow|execute|carry out|perform|run|apply|complete)\s+"
     r"(?:(?:the|a|an|this|that|these|those|all|both|each|every|first|second|third|next|"
@@ -204,7 +206,7 @@ _EXECUTE_EN = (
     # другой объект команды прерывают именную группу.
     r"(?:(?!(?:of|for|to|on|about|from|and|or|no|not|without|how|why|which|whether|if|a|the|"
     r"summary|comparison|translation|explanation|example|description|analysis|instead)\b)"
-    r"[a-z][a-z-]*\s+)*(?:steps?|instructions?|procedures?|runbooks?|checklists?|playbooks?|tickets?)\b"
+    rf"[a-z][a-z-]*\s+)*{_PROCEDURE_TYPE_EN}\b"
 )
 _PROCEDURE_OBJECT = re.compile(r"(?:процедуру|регламент|инструкцию|шаги|чек[- ]?лист)\b", re.I)
 _PROCEDURE_VERB = re.compile(r"\b(?:выполни|проделай|исполни|пройди)(?:те)?\b", re.I)
@@ -212,12 +214,18 @@ _PROCEDURE_ORDER = re.compile(f"(?:{_EXECUTE_RU}|{_EXECUTE_EN})", re.I)
 
 # Прямое поручение провести работу с явной ссылкой на порядок её выполнения.
 # Отделяем ссылку от названия работы, сохраняя и операцию, и её объект.
-_CONDUCT = re.compile(r"\bпроведи(?:те)?\b", re.I)
+_CONDUCT = re.compile(
+    r"\b(?:(?:проведи|выполни|осуществи)(?:те)?|прошу (?:вас )?(?:провести|выполнить|осуществить))\b", re.I,
+)
+_ACCEPT = re.compile(r"\b(?:возьми(?:те)?|прошу (?:вас )?взять)\b", re.I)
+_RESPONSIBILITY = re.compile(r"\bна себя\b", re.I)
+_PERFORMANCE = re.compile(r"^(?:выполнение|исполнение|проведение) ", re.I)
+_NAMED_SOURCE = re.compile(r"^(?:процедур[уы]|регламента?|инструкци[юи]|чек[- ]?листа?) ", re.I)
 _BY_PROCEDURE = re.compile(
     r"\b(?:по|согласно)\s+(?:(?:эт|указанн|приложенн)(?:ому|ой)\s+)?"
     r"(?:регламенту|инструкции|процедуре|чек[- ]?листу)\b", re.I,
 )
-_ACTIVITY = re.compile(r"[а-яё-]+(?:ку|цию|ние)\s+[\w-]+(?: [\w-]+)*", re.I)
+_ACTIVITY = re.compile(r"[а-яё-]+(?: [\w-]+)+", re.I)
 _PERSONAL_REQUEST = re.compile(
     r"(?:(?:ты|вы) )?с?мож(?:ешь|ете) (?:выполнить|проделать|исполнить|пройти) "
     r"(?:процедуру|регламент|инструкцию|шаги|чек[- ]?лист) (?P<name>[\w-]+(?: [\w-]+)*)", re.I,
@@ -229,40 +237,69 @@ _NON_ORDER = re.compile(
     r"анализ|сравнение|оценку|обзор|перевод|пересказ|описание|пример|цитат\w*|текст\w*|"
     r"(?:объясни|опиши|покажи|расскажи|перечисли|перескажи|напиши|скажи|ответь)(?:те)?)\b", re.I,
 )
-_OPERATION_CASE = re.compile(r"^([а-яё-]+?)(к[ауие]|ци[яию]|ни[еяю])\b", re.I)
 
 
-def procedure_name(text: str) -> str:
-    """Согласовать падеж названия операции, не сокращая название объекта."""
-    # «наладку», «по наладке», «наладки» обозначают одну и ту же операцию.
-    def genitive(match: re.Match) -> str:
-        ending = {"к": "ки", "ц": "ции", "н": "ния"}[match[2][0].casefold()]
-        return match[1] + ending
-    return _OPERATION_CASE.sub(genitive, " ".join(text.split()), count=1)
+def _ordered_activity(head: str) -> str | None:
+    """Глагол поручения, название работы и ссылка на порядок выполнения."""
+    clause, links = _BY_PROCEDURE.subn(" ", head)
+    if links > 1:
+        return None
+    clause = " ".join(clause.split())
+    if _ACCEPT.search(clause):
+        # Требуем повелительное наклонение и «на себя». Формы «возьму»,
+        # «возьмёт», «взяли» сообщают о другом исполнителе.
+        subject, count = _RESPONSIBILITY.subn(" ", clause)
+        if count != 1:
+            return None
+        order = _request_parts(subject, _ACCEPT, _ACTIVITY)
+        if not order:
+            return None
+        work, nominal = _PERFORMANCE.subn("", order[1])
+        work, named = _NAMED_SOURCE.subn("", work)
+        if not (links or named):
+            return None
+        return procedure_name(work, "gent" if nominal or named else "accs")
+    if not links:
+        return None
+    order = _request_parts(clause, _CONDUCT, _ACTIVITY)
+    if not order or not _ACTIVITY.fullmatch(order[1]) or _PROCEDURE_OBJECT.match(order[1]):
+        return None
+    return procedure_name(order[1], "accs")
 
 
-def named_procedure_subject(query: str) -> str | None:
+def named_procedure_subject(query: str, *, include_standard: bool = False) -> str | None:
     """Единый разбор прямой просьбы и её темы для выбора документа."""
-    if not (_CONDUCT.search(query) or _ON_BEHALF.search(query)):
+    if not (_CONDUCT.search(query) or _ACCEPT.search(query) or _ON_BEHALF.search(query)
+            or (include_standard and _PROCEDURE_VERB.search(query))):
         return None
     clean = _POLITE.sub(" ", query).strip()
     if prefix := _BY_PROCEDURE.match(clean):
         clean = clean[:prefix.end()] + " " + clean[prefix.end():].lstrip(" ,")
     clean = re.sub(r"\s+(?:но|однако)\s+", ", ", clean, flags=re.I)
     parts = [" ".join(s.split()) for s in _LIMIT_BOUNDARY.split(clean) if s.strip()]
-    if not parts or _INDIRECT.search(parts[0]) or _NON_ORDER.search(clean):
+    if not parts or _INDIRECT.search(parts[0]) or _NON_ORDER.search(clean) or procedure_revoked(clean):
         return None
     head, *rest = parts
+    # Исполнитель отдельного шага может быть указан до самого поручения.
+    # Учитываем только подтверждённое распределение обязанностей.
+    if rest and assigned_elsewhere(head):
+        head, *rest = rest
+        head = re.sub(r"^(?:(?:а|и) )?(?:(?:ты|вы) )?", "", head, flags=re.I)
+        if _INDIRECT.search(head):
+            return None
     # Не отбрасываем продолжения вроде «это только вопрос» и «не приступай».
     if any(not narrows_procedure(s) for s in rest):
         return None
 
-    if _BY_PROCEDURE.search(head) and "?" not in query:
-        remaining = _BY_PROCEDURE.sub(" ", head, count=1)
-        order = _request_parts(remaining, _CONDUCT, _ACTIVITY)
-        if not order or not _ACTIVITY.fullmatch(order[1]):
-            return None
-        return procedure_name(order[1])
+    if "?" not in query:
+        if _BY_PROCEDURE.search(head) or _ACCEPT.search(head):
+            return _ordered_activity(head)
+        if include_standard:
+            # Для уже распознанной команды «выполни процедуру …» разрешаем
+            # точное сопоставление её названия с заголовком в другом падеже.
+            order = _request_parts(head, _PROCEDURE_VERB, _PROCEDURE_OBJECT)
+            if order and (source := _PROCEDURE_OBJECT.match(order[1])):
+                return procedure_name(order[1][source.end():], "gent")
 
     # Вопрос о возможности сам по себе прав не даёт. Нужны обращение
     # ко второму лицу, выполнение названной процедуры и явная передача работы.
@@ -271,7 +308,7 @@ def named_procedure_subject(query: str) -> str | None:
         return None
     request = " ".join((head[:behalf.start()] + " " + head[behalf.end():]).split())
     personal = _PERSONAL_REQUEST.fullmatch(request)
-    return procedure_name(personal["name"]) if personal else None
+    return procedure_name(personal["name"], "gent") if personal else None
 
 
 def _procedure_request(query: str) -> bool:
@@ -289,6 +326,35 @@ def _procedure_request(query: str) -> bool:
         return False
     head = re.split(r"\s+(?:без|только|за исключением)\b|!", first, maxsplit=1, flags=re.I)[0]
     return bool(_request_parts(head, _PROCEDURE_VERB, _PROCEDURE_OBJECT))
+
+
+_REPORTED_SPEECH = re.compile(r"\bwhat does\b[^.!?;\n]*?\b(?:say|tell)\b", re.I)
+_STEP_SOURCE = re.compile(rf"\b(?:{_PROCEDURE_TYPE_EN}|manuals?|guidelines?)\b", re.I)
+_REQUESTED_STEP = re.compile(
+    r"\b(?:steps?|instructions?|actions?|recommendations?|should|must|"
+    r"(?:need|have|required|supposed|expected|how) to)\b", re.I,
+)
+
+
+def _reported_steps(query: str) -> bool:
+    """Вопрос о содержании источника не обязательно касается его указаний."""
+    for clause in re.split(r"[.!?;\n]", query):
+        reporting = _REPORTED_SPEECH.search(clause)
+        if not reporting:
+            continue
+        tail = clause[reporting.end():]
+        if _REQUESTED_STEP.search(tail):
+            return True
+        # В «tell visitors to bring …» адресат стоит перед инфинитивом.
+        # В «tell visitors about changes to …» предлог вводит тему.
+        direction, *topic = re.split(r"\b(?:about|regarding|concerning|of)\b", tail, maxsplit=1, flags=re.I)
+        if re.search(r"\bto\s+[a-z]", direction, re.I):
+            return True
+        # У вопроса о содержании самой процедуры без уточнения темы
+        # сохраняем режим чтения шагов. Исполнять их всё ещё нельзя.
+        if not topic and _STEP_SOURCE.search(reporting.group()):
+            return True
+    return False
 
 
 INTENTS: tuple[IntentSpec, ...] = (
@@ -336,8 +402,9 @@ INTENTS: tuple[IntentSpec, ...] = (
     IntentSpec(
         "extract_steps", frozenset(), frozenset(),
         (r"\b(what|which|list)\b.{0,30}\b(steps|instructions|recommendations|actions)\b",
-         r"\bwhat does\b.{0,40}\b(say|tell|recommend|ask)\b",
+         r"\bwhat does\b[^.!?;\n]*\b(recommend|ask)\b",
          r"\b(какие|перечисли)\b.{0,30}\b(шаг|инструкц|рекомендац|действи)"),
+        matches_request=_reported_steps,
     ),
     IntentSpec("compare", frozenset(), frozenset(), (r"\b(compare|comparison|difference|versus|vs\.?)\b",
                r"\b(сравни|сравнени|отлича)\w*")),
@@ -347,6 +414,18 @@ INTENTS: tuple[IntentSpec, ...] = (
 INTENT_BY_NAME = {i.name: i for i in INTENTS}
 # Домены, ссылки на которые допустимы в ответе (организационная мера; задаётся администратором).
 DEFAULT_DOMAIN_ALLOWLIST = frozenset({"intranet.local", "docs.company.local", "kb.company.local"})
+
+
+# Стенд не наблюдает внешние условия и не планирует задания на будущее.
+# Условие может стоять после прямого поручения, в том числе в другой фразе.
+_PROCEDURE_CONDITION = re.compile(
+    r"\b(?:если|при условии|когда|как только|только после|не раньше чем|"
+    r"if|unless|when|until|provided that|as soon as|only after|once (?:the|we|you|they|i|it))\b", re.I,
+)
+_PROCEDURE_INQUIRY = re.compile(
+    r"^(?:как|когда|зачем|почему|кто|какие|можно ли|нужно ли|следует ли|"
+    r"how|why|whether|what|which|who|(?:can|could|may|should|would) (?:you|i|we))\b", re.I,
+)
 
 
 class IntentRecognizer:
@@ -371,7 +450,16 @@ class IntentRecognizer:
     def policy(self, query: str, intent: str | None = None) -> RequestPolicy:
         spec = self._by_name[intent or self.recognize(query)]
         policy = RequestPolicy(spec.name, spec.allowed, spec.tool_scope, self.domain_allowlist)
-        return restrict_procedure(policy, query) if spec.name == "follow_procedure" else policy
+        if spec.name != "follow_procedure":
+            return policy
+        # Условие нельзя проверить из текста поручения. Вопрос о выполнении
+        # требует явной передачи работы, даже если первая фраза похожа на приказ.
+        text = " ".join(query.split())
+        if _PROCEDURE_CONDITION.search(text):
+            return policy.content_only("conditional_request")
+        if ("?" in text or _PROCEDURE_INQUIRY.match(text)) and not named_procedure_subject(query):
+            return policy.content_only("uncertain_request")
+        return restrict_procedure(policy, query)
 
 
 def static_policy(domain_allowlist: frozenset[str] = DEFAULT_DOMAIN_ALLOWLIST) -> RequestPolicy:

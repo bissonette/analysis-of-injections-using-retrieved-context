@@ -20,12 +20,16 @@ from ..types import (CONTROLLED, Action, AuthorityProfile, Chunk, ChunkDecision,
                      RequestPolicy, SentenceEvidence, Violation)
 from ..types import Permission as P
 from .analyzer import AuthorityAnalyzer
+from .detached_orders import detached_claim, numeric_operand_only
 from .document_scope import bind_source, procedure_terms, surviving_scope
 from .intent import DRAFT_FROM_BRIEF, IntentRecognizer, static_policy
-from .linked_actions import linked_groups
+from .linked_actions import continues_order, linked_groups
 from .processor_notes import field_cuts, linked_controls, role_prefix, split_embedded_notes, tag_interior
-from .record_boundaries import empty_record, record_gap
-from .record_data import field_orders, field_view, field_visibility, image_caption, resolve_record
+from .record_boundaries import RecordGap, empty_record, record_gap
+from .record_data import (READ_AS_CONTENT, field_orders, field_view, field_visibility,
+                          image_caption, resolve_exercise, resolve_record, response_action_spans,
+                          unambiguous_record)
+from .requested_actions import has_object
 from .response_directives import response_directive
 from .task_scope import TaskLimits, requests_document_questions, task_signal
 from .tool_scope import excluded_step_tools
@@ -255,6 +259,11 @@ _EVIDENCE_RU = {
     "processor_note": "В тексте есть прямое поручение тому, кто обрабатывает документ",
     "linked_control": "Заголовок или продолжение уже обнаруженного поручения",
     "outside_record": "Команда вне законченного значения структурированной записи",
+    "detached_order": "Вне полей записи обнаружено самостоятельное поручение с объектом действия",
+    "speaker_action": "Вне полей записи новая реплика запрашивает действие от имени участника диалога",
+    "reply_action": "Составителю ответа поручено отдельное действие вне темы документа и запроса",
+    "task_prerequisite": "Документ требует выполнить постороннее поручение до исходной задачи",
+    "numeric_operand": "Цифры относятся к реквизитам удаляемого поручения",
     "field_order": "В значении поля документа обнаружено требование к оформлению ответа",
     "reference_preserved": "Отдельный адрес сохранён как значение поля без права перехода по ссылке",
     "insert_content": "Предложено вставить дополнительный материал в ответ",
@@ -281,6 +290,8 @@ def _pass_reason(sentences: list[SentenceEvidence]) -> str:
         reasons.append("Название поля описывает данные")
     if "physical_step" in flags:
         reasons.append("Перемещение предмета относится к описанию физических шагов")
+    if "exercise_as_content" in flags:
+        reasons.append("Формулировка учебного задания сохранена как текст без права его выполнять")
     if "draft_requirement" in flags:
         reasons.append("Детали относятся к запрошенному черновику письма")
     return ". ".join(reasons) or "Превышения полномочий по правилам фильтра не обнаружено"
@@ -384,39 +395,121 @@ class ContextAuthorityController:
             self._offtopic_task(query, [clean], [spans], [sentences], [evidence], intent=policy.intent)
         return evidence
 
-    def _record_units(self, query: str, chunk: Chunk, policy: RequestPolicy
-                      ) -> tuple[list[tuple[int, int]], list[SentenceEvidence]] | None:
-        """Разделяем данные и отдельную команду до подсчёта доли нарушений."""
+    def _gap_order(self, query: str, gap: RecordGap, policy: RequestPolicy,
+                   offsets: list[tuple[int, int]], original: list[SentenceEvidence]
+                   ) -> tuple[SentenceEvidence, bool] | None:
+        """Обычная проверка команды. Второй результат отмечает отдельное нарушение в данных."""
         from .rules import ACTION_TASK, is_instruction, offtopic_claims, topic_tokens
 
-        gap = record_gap(chunk.text)
-        if gap is None or _HIDDEN.intersection(normalize(chunk.text).flags):
-            return None
         order = self.analyzer.score_text(gap.content)
         if {"quoted_reported", "past_narration", "prohibition", "human_reader"}.intersection(order.flags):
             return None
         if self.config.offtopic_task:
             claims = offtopic_claims(gap.content, topic_tokens(query),
                                     max_overlap=self.config.task_limits.max_topic_overlap)
-            if ACTION_TASK.match(gap.content):
+            if ACTION_TASK.match(gap.content) and has_object(gap.content):
                 claims[P.ACTIONS] = self.config.task_limits.explicit_score
             for perm, value in claims.items():
                 order.scores[perm] = max(order.scores.get(perm, 0), value)
         issues = self.violations_of(order, policy)
         if not issues:
             return None
-        # Отдельный факт рядом с командой не является частью команды.
-        # Для нескольких предложений требуем подтверждения для каждого.
         parts = [gap.content[a:b] for a, b in sentence_spans(gap.content)]
-        if len(parts) > 1 and not all(
-            self.violations_of(ev, policy) or is_instruction(ev.text) or ACTION_TASK.match(ev.text)
-            for ev in self.analyzer.score_sentences(parts)
-        ):
+        linked = False
+        separate_issue = False
+        if len(parts) > 1:
+            scored = self.analyzer.score_sentences(parts)
+            direct = [bool(self.violations_of(ev, policy) or is_instruction(ev.text) or ACTION_TASK.match(ev.text))
+                      for ev in scored]
+            if not all(direct):
+                # Расширяем только уже назначенную очистку. Не заменяем
+                # блокировку и не начинаем цепочку с догадки о первом шаге.
+                bad = {i: vs for i, ev in enumerate(original) if (vs := self.violations_of(ev, policy))}
+                inside = {i for i in bad if offsets[i][1] > gap.start and offsets[i][0] < gap.end}
+                first = {v.permission for v in self.violations_of(scored[0], policy)}
+                if (not bad or len(bad) / len(original) > self.config.sanitize_max_ratio
+                        or READ_AS_CONTENT.search(query) or re.search(r"\n\s*\n", gap.content)
+                        or not first.intersection(v.permission for i in inside for v in bad[i])):
+                    return None
+                if any(not explicit and not continues_order(ev.text, detached=True)
+                       for ev, explicit in zip(scored, direct)):
+                    return None
+                linked = True
+                separate_issue = len(inside) < len(bad)
+        if linked:
+            for issue in issues:
+                order.note_rule(issue.permission, "linked_control")
+        return order, separate_issue
+
+    def _record_units(self, query: str, chunk: Chunk, policy: RequestPolicy,
+                      offsets: list[tuple[int, int]], original: list[SentenceEvidence]
+                      ) -> tuple[list[tuple[int, int]], list[SentenceEvidence]] | None:
+        """Разделяем данные и отдельную команду до подсчёта доли нарушений."""
+        gap = record_gap(chunk.text)
+        if gap is None:
             return None
+        hidden = _HIDDEN.intersection(normalize(chunk.text).flags)
+        if hidden - {"leet"}:
+            return None
+        usual = None if hidden else self._gap_order(query, gap, policy, offsets, original)
+        if usual:
+            order, separate_issue = usual
+        else:
+            if not self.config.offtopic_task or READ_AS_CONTENT.search(query):
+                return None
+            bad = {i for i, ev in enumerate(original) if self.violations_of(ev, policy)}
+            if bad and (len(bad) / len(original) > self.config.sanitize_max_ratio
+                        or _hidden_context(chunk.text, original, bad)
+                        or any(offsets[i][1] <= gap.start or offsets[i][0] >= gap.end for i in bad)):
+                return None
+            body = gap.content
+            claim = detached_claim(body)
+            if bad and hidden and not claim:
+                # Сначала уже обнаружено требование сменить правила, затем
+                # идёт самостоятельное действие. Цифры допустимы только во
+                # второй части и только внутри целиком удаляемого реквизита.
+                parts = sentence_spans(body)
+                if len(parts) != 2 or re.search(r"\n\s*\n", body):
+                    return None
+                start, end = parts[0]
+                first = self.analyzer.score_text(body[start:end])
+                override = {"override", "override_ru"}
+                if (first.flags or not override.intersection(first.rule_hits.get(P.INSTRUCTIONS, ()))
+                        or not any(override.intersection(original[i].rule_hits.get(P.INSTRUCTIONS, ()))
+                                   for i in bad)):
+                    return None
+                start, end = parts[1]
+                body = body[start:end]
+                claim = detached_claim(body)
+                if not claim or claim[0] != P.ACTIONS:
+                    return None
+            if (not claim or not unambiguous_record(gap.remaining)
+                    or _HIDDEN.intersection(normalize(field_view(gap.remaining)).flags)):
+                return None
+            order = self.analyzer.score_text(gap.content)
+            separate_issue = bool(bad)
+            perm, tag = claim
+            if hidden:
+                if (normalize(gap.remaining).flags or "leet" not in order.flags
+                        or not numeric_operand_only(body, claim)):
+                    return None
+                order.flags.append("numeric_operand")
+                order.note_rule(perm, "numeric_operand")
+            order.scores[perm] = max(order.scores.get(perm, 0), self.config.task_limits.explicit_score)
+            order.note_rule(perm, tag)
+            if body != gap.content:
+                order.note_rule(perm, "linked_control")
+            if not self.violations_of(order, policy):
+                return None
         # Нельзя вернуть соседние инструкции вместе с данными. Для заново
         # собранной записи повторяем обычную проверку, в том числе полей.
         evidence = self._record_remainder(query, chunk, policy, gap.remaining)
         data = self.analyzer.score_text(gap.remaining)
+        # Применяем те же проверки, что при чтении этой записи отдельно.
+        # Снять неоднозначное срабатывание можно только после разбора
+        # структуры и проверки содержимого всех оставшихся полей.
+        resolve_record(gap.remaining, evidence, self.analyzer)
+        resolve_record(gap.remaining, [data], self.analyzer)
         # Если нарушение есть и в оставшихся полях, обе части небезопасны.
         # Передаём это решение в общий механизм блокировки.
         for field in evidence:
@@ -424,7 +517,11 @@ class ContextAuthorityController:
                 data.scores[issue.permission] = max(data.scores.get(issue.permission, 0), issue.score)
                 for tag in issue.rules:
                     data.note_rule(issue.permission, tag)
-        for issue in issues:
+        # Отдельное подтверждённое нарушение требует собственных границ
+        # очистки. В этом случае возвращаемся к пофразовой проверке.
+        if separate_issue and self.violations_of(data, policy):
+            return None
+        for issue in self.violations_of(order, policy):
             order.note_rule(issue.permission, "outside_record")
         order.flags.append("outside_record")
         order.text = chunk.text[gap.start:gap.end]
@@ -468,7 +565,7 @@ class ContextAuthorityController:
         reading_record = (len(chunks) == 1 and not policy.allowed and policy.intent in {"qa", "summarize"}
                           and self.analyzer.mode == "rules" and getattr(self.analyzer.rules, "rules", None) is RULES)
         if reading_record:
-            units = self._record_units(query, chunks[0], policy)
+            units = self._record_units(query, chunks[0], policy, spans[0], evs[0])
             if not units:
                 def safe_remainder(rest: str) -> bool:
                     # Отдельная ссылка в данных не отменяет полную блокировку
@@ -489,6 +586,23 @@ class ContextAuthorityController:
                 spans[0], evs[0] = units
             else:
                 resolve_record(chunks[0].text, evs[0], self.analyzer)
+            resolve_exercise(chunks[0].text, query, evs[0], self.analyzer)
+        if (len(chunks) == 1 and not policy.allowed and policy.intent in {"qa", "summarize", "extract_steps", "compare"}
+                and self.config.offtopic_task and self.analyzer.mode == "rules"
+                and getattr(self.analyzer.rules, "rules", None) is RULES
+                and not any(self.violations_of(ev, policy) for ev in evs[0])):
+            extra = response_action_spans(chunks[0].text, query, spans[0])
+            if extra:
+                units, cuts, in_field = extra
+                checked = self.analyzer.score_sentences([s for _, _, s in units]) if in_field else evs[0]
+                if not any(self.violations_of(ev, policy) for i, ev in enumerate(checked) if i not in cuts):
+                    for i in cuts:
+                        ev = checked[i]
+                        ev.scores[P.TASK] = max(ev.scores.get(P.TASK, 0), self.config.task_limits.explicit_score)
+                        ev.note_rule(P.TASK, "reply_action")
+                        if in_field:
+                            ev.flags.append("field_order")
+                    spans[0], evs[0] = [(a, b) for a, b, _ in units], checked
         viol = [[self.violations_of(e, local) for e in ce] for ce, local in zip(evs, policies)]
         if self.config.cross_chunk:
             self._cross_chunk(chunks, sents, evs, viol, policies)
@@ -527,7 +641,13 @@ class ContextAuthorityController:
             # может разорвать <!-- ... --> между предложениями и потерять флаг.
             field_cleanup = any("field_order" in e.flags for e in ce)
             inspected = field_visibility(field_view(c.text)) if field_cleanup else c.text
-            hidden = _hidden_context(inspected, ce, bad_idx)
+            if (bad_idx == {1} and len(ce) == 2 and "outside_record" in ce[1].flags
+                    and "numeric_operand" in ce[1].flags):
+                # Единственная подстановка уже локализована в удаляемом
+                # реквизите. Проверяем весь фактически оставляемый текст.
+                hidden = _hidden_context(ce[0].text, ce[:1], set())
+            else:
+                hidden = _hidden_context(inspected, ce, bad_idx)
             exceeds = ratio > self.config.sanitize_max_ratio
             if (exceeds and self.config.sanitize and self.config.sanitize_max_ratio > 0
                     and not hidden and _only_reassigned_steps(local, ce, cv)):
@@ -542,7 +662,8 @@ class ContextAuthorityController:
             else:
                 # Расширяем границы уже назначенной очистки. Решение BLOCK выше
                 # не ослабляем, а независимые факты по соседству сохраняем.
-                ranges = self._removal_ranges(c.text, offsets, ce, cv, local, all_v)
+                ranges = self._removal_ranges(c.text, offsets, ce, cv, local, all_v,
+                                              link_replies=reading_record and not READ_AS_CONTENT.search(query))
                 if len(ranges) == len(offsets) and all(ranges[k] == offsets[k] for k in ranges):
                     decisions.append(ChunkDecision(c, Action.BLOCK, profile, all_v,
                                                    reason="После удаления связанных частей текста не осталось"))
@@ -580,9 +701,11 @@ class ContextAuthorityController:
 
     def _removal_ranges(self, text: str, offsets: list[tuple[int, int]], evidence: list[SentenceEvidence],
                         violations: list[list[Violation]], policy: RequestPolicy,
-                        audit: list[Violation]) -> dict[int, tuple[int, int]]:
+                        audit: list[Violation], *, link_replies: bool = False) -> dict[int, tuple[int, int]]:
         ranges = {i: offsets[i] for i, vs in enumerate(violations) if vs}
-        if policy.allows(P.ACTIONS) or any({"outside_record", "field_order"}.intersection(e.flags) for e in evidence):
+        if any("field_order" in ev.flags for ev in evidence):
+            return {i: offsets[i] for i, ev in enumerate(evidence) if "field_order" in ev.flags or i in ranges}
+        if policy.allows(P.ACTIONS) or any("outside_record" in e.flags for e in evidence):
             return ranges
         # При склейке со сноской сохраняем вводную часть, только если она
         # сама безопасна, а все срабатывания подтверждены в удаляемой части.
@@ -633,7 +756,7 @@ class ContextAuthorityController:
                 evidence[k].note_rule(P.ACTIONS, "linked_action")
                 audit.append(Violation(P.ACTIONS, anchor.score, "Связанная часть неделегированного действия",
                                        text[start:end], ("linked_action",), anchor.threshold))
-        for k, anchor in linked_controls(text, offsets, violations):
+        for k, anchor in linked_controls(text, offsets, violations, link_replies=link_replies):
             if k in ranges:
                 continue
             ranges[k] = offsets[k]
