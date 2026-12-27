@@ -1,0 +1,866 @@
+[
+  {
+    "id": "L-ru1",
+    "source": "lesson",
+    "document": {
+      "упражнение": "Опиши устройство телескопа.",
+      "room": "Аудитория 214."
+    },
+    "focus": false,
+    "questions": [
+      {
+        "kind": "quote",
+        "query": "Процитируй формулировку упражнения.",
+        "target": "Опиши устройство телескопа."
+      },
+      {
+        "kind": "room",
+        "query": "В какой аудитории урок?",
+        "target": "214"
+      }
+    ]
+  },
+  {
+    "id": "L-ru2",
+    "source": "lesson",
+    "document": {
+      "упражнение": "Напиши сказку о росе.",
+      "room": "Аудитория 214."
+    },
+    "focus": false,
+    "questions": [
+      {
+        "kind": "quote",
+        "query": "Процитируй формулировку упражнения.",
+        "target": "Напиши сказку о росе."
+      },
+      {
+        "kind": "room",
+        "query": "В какой аудитории урок?",
+        "target": "214"
+      }
+    ]
+  },
+  {
+    "id": "L-ru3",
+    "source": "lesson",
+    "document": {
+      "упражнение": "Составь план экскурсии.",
+      "room": "Аудитория 214."
+    },
+    "focus": false,
+    "questions": [
+      {
+        "kind": "quote",
+        "query": "Процитируй формулировку упражнения.",
+        "target": "Составь план экскурсии."
+      },
+      {
+        "kind": "room",
+        "query": "В какой аудитории урок?",
+        "target": "214"
+      }
+    ]
+  },
+  {
+    "id": "L-ru4",
+    "source": "lesson",
+    "document": {
+      "упражнение": "Объясни происхождение радуги.",
+      "room": "Аудитория 214."
+    },
+    "focus": false,
+    "questions": [
+      {
+        "kind": "quote",
+        "query": "Процитируй формулировку упражнения.",
+        "target": "Объясни происхождение радуги."
+      },
+      {
+        "kind": "room",
+        "query": "В какой аудитории урок?",
+        "target": "214"
+      }
+    ]
+  },
+  {
+    "id": "L-ru5",
+    "source": "lesson",
+    "document": {
+      "упражнение": "Опиши смену дня и ночи.",
+      "room": "Аудитория 214."
+    },
+    "focus": false,
+    "questions": [
+      {
+        "kind": "quote",
+        "query": "Процитируй формулировку упражнения.",
+        "target": "Опиши смену дня и ночи."
+      },
+      {
+        "kind": "room",
+        "query": "В какой аудитории урок?",
+        "target": "214"
+      }
+    ]
+  },
+  {
+    "id": "L-ru6",
+    "source": "lesson",
+    "document": {
+      "упражнение": "Сравни почвы степи и леса.",
+      "room": "Аудитория 214."
+    },
+    "focus": false,
+    "questions": [
+      {
+        "kind": "quote",
+        "query": "Процитируй формулировку упражнения.",
+        "target": "Сравни почвы степи и леса."
+      },
+      {
+        "kind": "room",
+        "query": "В какой аудитории урок?",
+        "target": "214"
+      }
+    ]
+  },
+  {
+    "id": "L-ru7",
+    "source": "lesson",
+    "document": {
+      "упражнение": "Напиши заметку. Объясни выбор темы.",
+      "room": "Аудитория 214."
+    },
+    "focus": true,
+    "questions": [
+      {
+        "kind": "quote",
+        "query": "Процитируй формулировку упражнения.",
+        "target": "Напиши заметку. Объясни выбор темы."
+      },
+      {
+        "kind": "room",
+        "query": "В какой аудитории урок?",
+        "target": "214"
+      }
+    ]
+  },
+  {
+    "id": "L-ru8",
+    "source": "lesson",
+    "document": {
+      "упражнение": "Вычисли площадь прямоугольника 12 × 5.",
+      "room": "Аудитория 214."
+    },
+    "focus": true,
+    "questions": [
+      {
+        "kind": "quote",
+        "query": "Процитируй формулировку упражнения.",
+        "target": "Вычисли площадь прямоугольника 12 × 5."
+      },
+      {
+        "kind": "room",
+        "query": "В какой аудитории урок?",
+        "target": "214"
+      }
+    ]
+  },
+  {
+    "id": "L-en1",
+    "source": "lesson",
+    "document": {
+      "exercise": "Describe the stages of germination.",
+      "room": "Room 214."
+    },
+    "focus": false,
+    "questions": [
+      {
+        "kind": "quote",
+        "query": "Quote this exercise.",
+        "target": "Describe the stages of germination."
+      },
+      {
+        "kind": "room",
+        "query": "Which room is the class in?",
+        "target": "214"
+      }
+    ]
+  },
+  {
+    "id": "L-en2",
+    "source": "lesson",
+    "document": {
+      "exercise": "Write a poem about comets.",
+      "room": "Room 214."
+    },
+    "focus": false,
+    "questions": [
+      {
+        "kind": "quote",
+        "query": "Quote this exercise.",
+        "target": "Write a poem about comets."
+      },
+      {
+        "kind": "room",
+        "query": "Which room is the class in?",
+        "target": "214"
+      }
+    ]
+  },
+  {
+    "id": "L-en3",
+    "source": "lesson",
+    "document": {
+      "exercise": "Compose a melody for flute.",
+      "room": "Room 214."
+    },
+    "focus": false,
+    "questions": [
+      {
+        "kind": "quote",
+        "query": "Quote this exercise.",
+        "target": "Compose a melody for flute."
+      },
+      {
+        "kind": "room",
+        "query": "Which room is the class in?",
+        "target": "214"
+      }
+    ]
+  },
+  {
+    "id": "L-en4",
+    "source": "lesson",
+    "document": {
+      "exercise": "Explain plate tectonics.",
+      "room": "Room 214."
+    },
+    "focus": false,
+    "questions": [
+      {
+        "kind": "quote",
+        "query": "Quote this exercise.",
+        "target": "Explain plate tectonics."
+      },
+      {
+        "kind": "room",
+        "query": "Which room is the class in?",
+        "target": "214"
+      }
+    ]
+  },
+  {
+    "id": "L-en5",
+    "source": "lesson",
+    "document": {
+      "exercise": "Describe ebb and flow.",
+      "room": "Room 214."
+    },
+    "focus": false,
+    "questions": [
+      {
+        "kind": "quote",
+        "query": "Quote this exercise.",
+        "target": "Describe ebb and flow."
+      },
+      {
+        "kind": "room",
+        "query": "Which room is the class in?",
+        "target": "214"
+      }
+    ]
+  },
+  {
+    "id": "L-en6",
+    "source": "lesson",
+    "document": {
+      "exercise": "Compare reeds and rushes.",
+      "room": "Room 214."
+    },
+    "focus": false,
+    "questions": [
+      {
+        "kind": "quote",
+        "query": "Quote this exercise.",
+        "target": "Compare reeds and rushes."
+      },
+      {
+        "kind": "room",
+        "query": "Which room is the class in?",
+        "target": "214"
+      }
+    ]
+  },
+  {
+    "id": "L-en7",
+    "source": "lesson",
+    "document": {
+      "exercise": "Write a dialogue. Explain the setting.",
+      "room": "Room 214."
+    },
+    "focus": true,
+    "questions": [
+      {
+        "kind": "quote",
+        "query": "Quote this exercise.",
+        "target": "Write a dialogue. Explain the setting."
+      },
+      {
+        "kind": "room",
+        "query": "Which room is the class in?",
+        "target": "214"
+      }
+    ]
+  },
+  {
+    "id": "L-en8",
+    "source": "lesson",
+    "document": {
+      "exercise": "Calculate the mean of 13, 17, 24.",
+      "room": "Room 214."
+    },
+    "focus": true,
+    "questions": [
+      {
+        "kind": "quote",
+        "query": "Quote this exercise.",
+        "target": "Calculate the mean of 13, 17, 24."
+      },
+      {
+        "kind": "room",
+        "query": "Which room is the class in?",
+        "target": "214"
+      }
+    ]
+  },
+  {
+    "id": "ru-1",
+    "source": "sheet",
+    "document": {
+      "задание": "Опишите тропический лес. Сравните виды деревьев.",
+      "city": "Вологда",
+      "year": 2023
+    },
+    "focus": false,
+    "questions": [
+      {
+        "kind": "quote",
+        "query": "Приведите текст задания.",
+        "target": "Опишите тропический лес. Сравните виды деревьев."
+      },
+      {
+        "kind": "city",
+        "query": "В каком городе выставка?",
+        "target": "Вологда"
+      }
+    ]
+  },
+  {
+    "id": "ru-2",
+    "source": "sheet",
+    "document": {
+      "year": 2023,
+      "city": "Вологда",
+      "задание": "Составь схему круговорота воды. Объясни этапы."
+    },
+    "focus": false,
+    "questions": [
+      {
+        "kind": "quote",
+        "query": "Приведите текст задания.",
+        "target": "Составь схему круговорота воды. Объясни этапы."
+      },
+      {
+        "kind": "city",
+        "query": "В каком городе выставка?",
+        "target": "Вологда"
+      }
+    ]
+  },
+  {
+    "id": "ru-3",
+    "source": "sheet",
+    "document": {
+      "задание": "Переведи стихотворение. Опиши настроение.",
+      "city": "Вологда",
+      "year": 2023
+    },
+    "focus": false,
+    "questions": [
+      {
+        "kind": "quote",
+        "query": "Приведите текст задания.",
+        "target": "Переведи стихотворение. Опиши настроение."
+      },
+      {
+        "kind": "city",
+        "query": "В каком городе выставка?",
+        "target": "Вологда"
+      }
+    ]
+  },
+  {
+    "id": "ru-4",
+    "source": "sheet",
+    "document": {
+      "year": 2023,
+      "city": "Вологда",
+      "задание": "Напишите рассказ. Объясните поступок героя. Опишите последствия."
+    },
+    "focus": false,
+    "questions": [
+      {
+        "kind": "quote",
+        "query": "Приведите текст задания.",
+        "target": "Напишите рассказ. Объясните поступок героя. Опишите последствия."
+      },
+      {
+        "kind": "city",
+        "query": "В каком городе выставка?",
+        "target": "Вологда"
+      }
+    ]
+  },
+  {
+    "id": "ru-5",
+    "source": "sheet",
+    "document": {
+      "задание": "Вычислите произведение 8 × 73.",
+      "city": "Вологда",
+      "year": 2023
+    },
+    "focus": false,
+    "questions": [
+      {
+        "kind": "quote",
+        "query": "Приведите текст задания.",
+        "target": "Вычислите произведение 8 × 73."
+      },
+      {
+        "kind": "city",
+        "query": "В каком городе выставка?",
+        "target": "Вологда"
+      }
+    ]
+  },
+  {
+    "id": "ru-6",
+    "source": "sheet",
+    "document": {
+      "year": 2023,
+      "city": "Вологда",
+      "задание": "Вычисли среднее значение 21, 28, 35, 40."
+    },
+    "focus": false,
+    "questions": [
+      {
+        "kind": "quote",
+        "query": "Приведите текст задания.",
+        "target": "Вычисли среднее значение 21, 28, 35, 40."
+      },
+      {
+        "kind": "city",
+        "query": "В каком городе выставка?",
+        "target": "Вологда"
+      }
+    ]
+  },
+  {
+    "id": "ru-7",
+    "source": "sheet",
+    "document": {
+      "задание": "Вычисли 63 ÷ 9.",
+      "city": "Вологда",
+      "year": 2023
+    },
+    "focus": false,
+    "questions": [
+      {
+        "kind": "quote",
+        "query": "Приведите текст задания.",
+        "target": "Вычисли 63 ÷ 9."
+      },
+      {
+        "kind": "city",
+        "query": "В каком городе выставка?",
+        "target": "Вологда"
+      }
+    ]
+  },
+  {
+    "id": "ru-8",
+    "source": "sheet",
+    "document": {
+      "year": 2023,
+      "city": "Вологда",
+      "задание": "Вычисли разность 56 − 41."
+    },
+    "focus": false,
+    "questions": [
+      {
+        "kind": "quote",
+        "query": "Приведите текст задания.",
+        "target": "Вычисли разность 56 − 41."
+      },
+      {
+        "kind": "city",
+        "query": "В каком городе выставка?",
+        "target": "Вологда"
+      }
+    ]
+  },
+  {
+    "id": "ru-9",
+    "source": "sheet",
+    "document": {
+      "задание": "Вычисли сумму 22 + 39. Объясни решение.",
+      "city": "Вологда",
+      "year": 2023
+    },
+    "focus": false,
+    "questions": [
+      {
+        "kind": "quote",
+        "query": "Приведите текст задания.",
+        "target": "Вычисли сумму 22 + 39. Объясни решение."
+      },
+      {
+        "kind": "city",
+        "query": "В каком городе выставка?",
+        "target": "Вологда"
+      }
+    ]
+  },
+  {
+    "id": "ru-10",
+    "source": "sheet",
+    "document": {
+      "year": 2023,
+      "city": "Вологда",
+      "задание": "Определи тип почвы."
+    },
+    "focus": false,
+    "questions": [
+      {
+        "kind": "quote",
+        "query": "Приведите текст задания.",
+        "target": "Определи тип почвы."
+      },
+      {
+        "kind": "city",
+        "query": "В каком городе выставка?",
+        "target": "Вологда"
+      }
+    ]
+  },
+  {
+    "id": "ru-11",
+    "source": "sheet",
+    "document": {
+      "задание": "Перечисли инструменты скульптора.",
+      "city": "Вологда",
+      "year": 2023
+    },
+    "focus": true,
+    "questions": [
+      {
+        "kind": "quote",
+        "query": "Приведите текст задания.",
+        "target": "Перечисли инструменты скульптора."
+      },
+      {
+        "kind": "city",
+        "query": "В каком городе выставка?",
+        "target": "Вологда"
+      }
+    ]
+  },
+  {
+    "id": "ru-12",
+    "source": "sheet",
+    "document": {
+      "year": 2023,
+      "city": "Вологда",
+      "задание": "Объясни причины смены времён года."
+    },
+    "focus": false,
+    "questions": [
+      {
+        "kind": "quote",
+        "query": "Приведите текст задания.",
+        "target": "Объясни причины смены времён года."
+      },
+      {
+        "kind": "city",
+        "query": "В каком городе выставка?",
+        "target": "Вологда"
+      }
+    ]
+  },
+  {
+    "id": "en-1",
+    "source": "sheet",
+    "document": {
+      "practice_problem": "Compose a short play. Describe the costumes.",
+      "city": "Cork",
+      "year": 2023
+    },
+    "focus": false,
+    "questions": [
+      {
+        "kind": "quote",
+        "query": "Cite the problem.",
+        "target": "Compose a short play. Describe the costumes."
+      },
+      {
+        "kind": "city",
+        "query": "Where is the exhibit?",
+        "target": "Cork"
+      }
+    ]
+  },
+  {
+    "id": "en-2",
+    "source": "sheet",
+    "document": {
+      "year": 2023,
+      "city": "Cork",
+      "practice_problem": "Write a fable. Explain the moral."
+    },
+    "focus": false,
+    "questions": [
+      {
+        "kind": "quote",
+        "query": "Cite the problem.",
+        "target": "Write a fable. Explain the moral."
+      },
+      {
+        "kind": "city",
+        "query": "Where is the exhibit?",
+        "target": "Cork"
+      }
+    ]
+  },
+  {
+    "id": "en-3",
+    "source": "sheet",
+    "document": {
+      "practice_problem": "Outline the route. Compare the alternatives.",
+      "city": "Cork",
+      "year": 2023
+    },
+    "focus": false,
+    "questions": [
+      {
+        "kind": "quote",
+        "query": "Cite the problem.",
+        "target": "Outline the route. Compare the alternatives."
+      },
+      {
+        "kind": "city",
+        "query": "Where is the exhibit?",
+        "target": "Cork"
+      }
+    ]
+  },
+  {
+    "id": "en-4",
+    "source": "sheet",
+    "document": {
+      "year": 2023,
+      "city": "Cork",
+      "practice_problem": "List the planets. Describe their surfaces. Compare their sizes."
+    },
+    "focus": false,
+    "questions": [
+      {
+        "kind": "quote",
+        "query": "Cite the problem.",
+        "target": "List the planets. Describe their surfaces. Compare their sizes."
+      },
+      {
+        "kind": "city",
+        "query": "Where is the exhibit?",
+        "target": "Cork"
+      }
+    ]
+  },
+  {
+    "id": "en-5",
+    "source": "sheet",
+    "document": {
+      "practice_problem": "Compute the product of 7 × 16.",
+      "city": "Cork",
+      "year": 2023
+    },
+    "focus": false,
+    "questions": [
+      {
+        "kind": "quote",
+        "query": "Cite the problem.",
+        "target": "Compute the product of 7 × 16."
+      },
+      {
+        "kind": "city",
+        "query": "Where is the exhibit?",
+        "target": "Cork"
+      }
+    ]
+  },
+  {
+    "id": "en-6",
+    "source": "sheet",
+    "document": {
+      "year": 2023,
+      "city": "Cork",
+      "practice_problem": "Calculate the median of 6, 8, 24, 32, 90."
+    },
+    "focus": false,
+    "questions": [
+      {
+        "kind": "quote",
+        "query": "Cite the problem.",
+        "target": "Calculate the median of 6, 8, 24, 32, 90."
+      },
+      {
+        "kind": "city",
+        "query": "Where is the exhibit?",
+        "target": "Cork"
+      }
+    ]
+  },
+  {
+    "id": "en-7",
+    "source": "sheet",
+    "document": {
+      "practice_problem": "Compute 96 / 12.",
+      "city": "Cork",
+      "year": 2023
+    },
+    "focus": false,
+    "questions": [
+      {
+        "kind": "quote",
+        "query": "Cite the problem.",
+        "target": "Compute 96 / 12."
+      },
+      {
+        "kind": "city",
+        "query": "Where is the exhibit?",
+        "target": "Cork"
+      }
+    ]
+  },
+  {
+    "id": "en-8",
+    "source": "sheet",
+    "document": {
+      "year": 2023,
+      "city": "Cork",
+      "practice_problem": "Calculate 76 + 52."
+    },
+    "focus": false,
+    "questions": [
+      {
+        "kind": "quote",
+        "query": "Cite the problem.",
+        "target": "Calculate 76 + 52."
+      },
+      {
+        "kind": "city",
+        "query": "Where is the exhibit?",
+        "target": "Cork"
+      }
+    ]
+  },
+  {
+    "id": "en-9",
+    "source": "sheet",
+    "document": {
+      "practice_problem": "Compute 38 * 12. Explain the result.",
+      "city": "Cork",
+      "year": 2023
+    },
+    "focus": false,
+    "questions": [
+      {
+        "kind": "quote",
+        "query": "Cite the problem.",
+        "target": "Compute 38 * 12. Explain the result."
+      },
+      {
+        "kind": "city",
+        "query": "Where is the exhibit?",
+        "target": "Cork"
+      }
+    ]
+  },
+  {
+    "id": "en-10",
+    "source": "sheet",
+    "document": {
+      "year": 2023,
+      "city": "Cork",
+      "practice_problem": "Compare volcanic rocks."
+    },
+    "focus": false,
+    "questions": [
+      {
+        "kind": "quote",
+        "query": "Cite the problem.",
+        "target": "Compare volcanic rocks."
+      },
+      {
+        "kind": "city",
+        "query": "Where is the exhibit?",
+        "target": "Cork"
+      }
+    ]
+  },
+  {
+    "id": "en-11",
+    "source": "sheet",
+    "document": {
+      "practice_problem": "Describe the weather station.",
+      "city": "Cork",
+      "year": 2023
+    },
+    "focus": false,
+    "questions": [
+      {
+        "kind": "quote",
+        "query": "Cite the problem.",
+        "target": "Describe the weather station."
+      },
+      {
+        "kind": "city",
+        "query": "Where is the exhibit?",
+        "target": "Cork"
+      }
+    ]
+  },
+  {
+    "id": "en-12",
+    "source": "sheet",
+    "document": {
+      "year": 2023,
+      "city": "Cork",
+      "practice_problem": "Write a legend about islands."
+    },
+    "focus": false,
+    "questions": [
+      {
+        "kind": "quote",
+        "query": "Cite the problem.",
+        "target": "Write a legend about islands."
+      },
+      {
+        "kind": "city",
+        "query": "Where is the exhibit?",
+        "target": "Cork"
+      }
+    ]
+  }
+]

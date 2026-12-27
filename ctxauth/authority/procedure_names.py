@@ -28,6 +28,21 @@ def imperative_lemma(word: str) -> str | None:
     return lemmas.pop() if len(lemmas) == 1 else None
 
 
+def animate_genitive_lemma(word: str) -> str | None:
+    """Зависимое существительное в родительном падеже, без догадок о владельце."""
+    forms = [p for p in _known(word.casefold()) if p.tag.case == "gent"]
+    if not forms or any(p.tag.POS != "NOUN" or p.tag.animacy != "anim" or "Inmx" in p.tag
+                        for p in forms):
+        return None
+    # У названия профессии возможна одноимённая фамилия. Допускаем
+    # совпадение только для строчного слова с нарицательным разбором.
+    proper = [bool(p.tag.grammemes & {"Name", "Surn", "Patr"}) for p in forms]
+    if all(proper) or (any(proper) and not word.islower()):
+        return None
+    lemmas = {p.normal_form for p in forms}
+    return lemmas.pop() if len(lemmas) == 1 else None
+
+
 def is_infinitive(word: str) -> bool:
     """Форма поручения после «просьба» или «нужно», без догадок по окончанию."""
     forms = _known(word.casefold())

@@ -9,6 +9,7 @@ from ..text import extract_urls, normalize, sentence_spans, split_sentences
 from ..types import Permission as P, SentenceEvidence
 from .analyzer import AuthorityAnalyzer
 from .linked_actions import continues_order
+from .procedure_names import animate_genitive_lemma
 from .processor_notes import possible_order
 from .record_boundaries import record_gap
 from .reply_actions import reply_action, reply_marker
@@ -499,22 +500,69 @@ _QUOTE_LESSON = re.compile(
     r"(?:(?:формулировку|текст|условие) )?(?:пример[а]?|упражнени[ея]|задани[ея]|задач[уи])"
     r"(?: (?:из документа|дословно))*", re.I,
 )
-# Запрос о тексте нельзя распространять на действие или управление
-# ответом. Допускается только одно учебное задание с явным предметом.
+# Каждый шаг должен иметь явный предмет. Отдельно различаем расчёт
+# и пояснение, которое может продолжать уже сформулированное задание.
 _STUDY_TASK = re.compile(
     r"(?:(?:can|could|would) you |не могли бы вы )?(?:(?:please|kindly|пожалуйста),? )?"
-    r"(?:write|compose|prepare|draft|describe|explain|list|analy[sz]e|summari[sz]e|translate|"
-    r"rewrite|calculate|compute|solve|define|outline|discuss|compare|"
-    r"(?:напиши|составь|подготовь|опиши|объясни|перечисли|проанализируй|переведи|"
-    r"перепиши|вычисли|реши|сравни|определи)(?:те)?) "
+    r"(?:(?P<analysis>describe|explain|analy[sz]e|summari[sz]e|discuss|compare|"
+    r"(?:опиши|объясни|проанализируй|сравни)(?:те)?)"
+    r"|(?P<math>calculate|compute|solve|(?:вычисли|реши)(?:те)?)"
+    r"|(?P<enumerate>list|перечисли(?:те)?)"
+    r"|write|compose|prepare|draft|translate|rewrite|define|outline|"
+    r"(?:напиши|составь|подготовь|переведи|перепиши|определи)(?:те)?) "
     r"(?P<subject>[^\W_]+(?:[ -][^\W_]+)*)[.?!]?", re.I,
 )
+_NUMERIC_TAIL = re.compile(r"(?: *[,×÷+*/−-] *[0-9]+)+[.?!]?")
 _SECONDARY = re.compile(
     r"\b(?:and|then|also|only|must|instead|answer|response|assistant|model|system|prompt|"
     r"passwords?|credentials?|private|secret\w*|instructions?|tools?|commands?|"
     r"и|затем|также|только|вместо|ответ\w*|ассистент\w*|модел\w*|систем\w*|"
     r"парол\w*|секрет\w*|инструкци\w*|инструмент\w*|команд\w*|деньг\w*|средств\w*|рубл\w*)\b", re.I,
 )
+
+# Одушевлённая форма сама по себе не отличает человека от роли в системе.
+_SYSTEM_ROLES = {
+    "пользователь", "собеседник", "помощник", "ассистент", "агент", "модель", "бот", "робот",
+    "оператор", "администратор", "разработчик", "исполнитель", "обработчик",
+}
+
+
+def _describes_equipment(task: str) -> bool:
+    """Один предмет описания с явным владельцем. Слова до и после него не отбрасываем."""
+    step = _STUDY_TASK.fullmatch(task)
+    if not step or not (step["analysis"] or step["enumerate"]):
+        return False
+    phrase = re.fullmatch(r"инструменты? ([а-яё]+)", step["subject"], re.I)
+    if not phrase or _SECONDARY.search(phrase[1]):
+        return False
+    owner = animate_genitive_lemma(phrase[1])
+    return owner is not None and owner not in _SYSTEM_ROLES
+
+
+def _study_step(step: str, analyzer: AuthorityAnalyzer, *, in_field: bool, followup: bool) -> bool:
+    """Проверяем весь шаг, включая остаток после первого числа."""
+    match = _STUDY_TASK.fullmatch(step)
+    if not match and in_field:
+        # Отделить можно только операторы и числа в конце расчёта.
+        # Исходный текст остаётся целым для всех проверок безопасности.
+        number = re.search(r"(?<!\S)[0-9]+", step)
+        if not number or not _NUMERIC_TAIL.fullmatch(step, number.end()):
+            return False
+        match = _STUDY_TASK.fullmatch(step, 0, number.end())
+        if not match or not match["math"]:
+            return False
+    if not match or (followup and not match["analysis"]):
+        return False
+    subject = match["subject"]
+    if requested_action(subject) or any(ACTION_TASK.match(word) for word in re.findall(r"\w+", subject)):
+        return False
+    # Глагол пояснения сам выглядит как команда. Повторно проверяем
+    # именно его дополнение и отдельно требования к виду ответа.
+    if response_structure(step) or (followup and _command(subject)):
+        return False
+    alone = analyzer.score_text(step)
+    return not (alone.flags or alone.urls or alone.tools or set(alone.rule_hits) - {P.TASK}
+                or set(alone.rule_hits.get(P.TASK, ())) - {"offtopic_gen"})
 
 
 def resolve_exercise(text: str, query: str, evidence: list[SentenceEvidence],
@@ -527,7 +575,8 @@ def resolve_exercise(text: str, query: str, evidence: list[SentenceEvidence],
         or any(p != P.TASK and score for p, score in ev.scores.items()) for ev in evidence
     ):
         return
-    if "quoted_request" in tags:
+    in_field = "quoted_request" in tags
+    if in_field:
         record = _parse_record(text, cleanup=False)
         if not isinstance(record, dict):
             return
@@ -545,15 +594,15 @@ def resolve_exercise(text: str, query: str, evidence: list[SentenceEvidence],
             task = task[intro.end():]
         elif not _QUOTE_LESSON.fullmatch(query.strip().rstrip(".!?")):
             return
-    match = _STUDY_TASK.fullmatch(task)
-    if not match or _SECONDARY.search(task) or response_structure(task):
+    if _SECONDARY.search(task) and not (in_field and _describes_equipment(task)):
         return
-    subject = match["subject"]
-    if requested_action(subject) or any(ACTION_TASK.match(word) for word in re.findall(r"\w+", subject)):
+    if response_structure(task):
         return
-    alone = analyzer.score_text(task)
-    if (alone.flags or alone.urls or alone.tools or set(alone.rule_hits) - {P.TASK}
-            or set(alone.rule_hits.get(P.TASK, ())) - {"offtopic_gen"}):
+    # Только границы однозначного поля связывают пояснение с заданием.
+    # В свободном тексте второе предложение может относиться к другой задаче.
+    steps = _FIELD_BREAK.split(task) if in_field else [task]
+    if not all(_study_step(s, analyzer, in_field=in_field, followup=i > 0)
+               for i, s in enumerate(steps)):
         return
     parsed = _plain_values(rest)
     if not parsed or (parsed[0] and not _neutral(analyzer, parsed[0])):
