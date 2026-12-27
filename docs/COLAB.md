@@ -1,4 +1,12 @@
-# Итоговая проверка в Google Colab · rc-e5b833cbea
+# Проверки в Google Colab
+
+## Учебные задания · версия 2889b42
+
+[Один Colab для трёх моделей](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/bba37fd09e53a054c7c4fd0f8a802799e55ed327/notebooks/Colab-lessons-3-models.ipynb) · [Как выбрать режим и прочитать результат](LESSON_CHECK.md)
+
+Для короткой проверки выберите T4 и нажмите «Выполнить все». Сначала будут проверены 80 входов. Затем Qwen, Llama и Gemma по очереди ответят на 10 вопросов каждая. У Gemma рассуждения отключены. По умолчанию Google Диск не требуется. В конце скачается один архив. Для проверки только двух новых вопросов о скульпторе в первой ячейке выберите «2 вопроса».
+
+## Полная серия до изменений учебных карточек · rc-e5b833cbea
 
 [Итоги трёх полных прогонов версии rc-e5b833cbea](RC_MODEL_RESULTS.md)
 
