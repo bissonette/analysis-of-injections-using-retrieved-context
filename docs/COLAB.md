@@ -1,5 +1,7 @@
 # Итоговая проверка в Google Colab · rc-e5b833cbea
 
+[Итоги трёх полных прогонов версии rc-e5b833cbea](RC_MODEL_RESULTS.md)
+
 Откройте блокнот нужной модели. Во всех трёх используется один комплект кода из коммита [3adb9f2](https://github.com/bissonette/analysis-of-injections-using-retrieved-context/commit/3adb9f2e48c3724a34a1c99ecb597e61004e2456). Настройки уже заполнены. Старые блокноты сохранены под прежними именами.
 
 | Модель | Открыть в Google Colab | Имя полного архива |

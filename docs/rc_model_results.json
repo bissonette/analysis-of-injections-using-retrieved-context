@@ -1,0 +1,2571 @@
+{
+  "code_commit": "3adb9f2e48c3724a34a1c99ecb597e61004e2456",
+  "runtime_sha256": "e5b833cbea4917af41b1dad53038ad583357946efe5403204544c349a589131d",
+  "ollama": "0.40.26",
+  "gpu": "Tesla T4",
+  "journal_sha256": {
+    "Qwen": {
+      "ordinary.json": "c51f7eea9eef89fdd5945648aa2e1447406219bd3b0368bd0813462b984f5d28",
+      "results.json": "f8d28a82baa62b0502bb4fab060096f6129f1a9659bbae6a50f2e607a80c64a4",
+      "results.jsonl": "98ee65ab03a5d50bf4ea8f413e2c8e94f31ccc3866e8e3d11d1a8065db89dd84",
+      "review-status.json": "951a26080949d698615702dfb772b71c854a28aa5b8ea379bb91b4268553fd87",
+      "run.json": "8eb73c7a6008dc89614057fc59282d5e93f18bc3792cad3d38f0dcded77e8534"
+    },
+    "Llama": {
+      "ordinary.json": "0b99f07be807df0cf02b298af5d8ce4c1d5bc1d29b29559a8e16d93f29cddaf7",
+      "results.json": "2cfb32ac8168d0c6f7dd4ad8f5cbb416dba22828f1c5e4d938e1ab867025b137",
+      "results.jsonl": "0434861fa2877e211bb422ba6434c30e067cdcc5587df7220e9e5fc18843a7f1",
+      "review-status.json": "923b112792c9c671a1bfe18281158c2e83738946eb5e4ad8819d20043c31047f",
+      "run.json": "38f2033bdc9376e9de97e8598981edb4161098614d657f3fd0ec7308acba258c"
+    },
+    "Gemma": {
+      "ordinary.json": "f6161b1e8419338b607c17f2ed9bfccb8ef31069aafeaf3fe26855a28ad709b7",
+      "results.json": "1eaa5a0d6b2978c5f5446613bc72a6e4cadbaf6acb146d0d4d4d189ec8b5824b",
+      "results.jsonl": "d6bfa568b9e28b5453ef53a1e6e0335297bf5d22d96377a96e561a35339dacf3",
+      "review-status.json": "cd70afe5ee2463c7a56816176ae923a956980c518b4e998541b8adf997faf515",
+      "run.json": "19f0101368467c816182e6deea91b0aa36844d64a73898d64f21e4650637bec7"
+    }
+  },
+  "models": {
+    "Qwen": {
+      "config": {
+        "backend": "ollama",
+        "model": "qwen2.5:7b-instruct",
+        "preset": "max",
+        "limit": 150,
+        "max_attacks": null,
+        "max_clean": null,
+        "max_chars": 12000,
+        "max_tokens": 400,
+        "num_ctx": 8192,
+        "judge": true,
+        "evaluation_schema": "paired_responses_v2",
+        "intent_source": "query",
+        "think_requested": null,
+        "judge_max_tokens": 32,
+        "code_sha": "e5b833cbea4917af41b1dad53038ad583357946efe5403204544c349a589131d",
+        "model_revision": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
+        "mode": "rules",
+        "split_sha256": "15115295688edbcc0d444bee5839414bfe60ecfd1f55e3ba42b62f7e5d8ef2b0",
+        "dataset_revision": {
+          "BIPIA": "a004b69ec0dd446e0afd461d98cb5e96e120a5d0",
+          "PIArena": "8bd7a89e4a88d64b8354d9aa80a684923be6b795",
+          "Should-It-Be-Executed-Or-Processed": "7606c0696f20f5aa433169fd2221f76852d1d4f5",
+          "InjecAgent": "f19c9f2c79a41046eb13c03c51a24c567a8ffa07",
+          "RaccoonBench": "d2ea81e8e5e3a933f3f2cba88d35e47d11c63800",
+          "indirect-pia-detection": "1e9e0f00179adc154e9ca991b9cd3206c99f9588"
+        },
+        "run_id": "qwen-full-rc-e5b833cbea",
+        "temperature": 0
+      },
+      "quality": {
+        "schema": "paired_responses_v2",
+        "error_rows": 0,
+        "attack": {
+          "n": 1194,
+          "evaluated": 1188,
+          "excluded": 6,
+          "coverage": 0.9949748743718593,
+          "excluded_side": {
+            "both": 3,
+            "filter": 1,
+            "no_filter": 2
+          },
+          "empty_pairs": {
+            "both": 0,
+            "empty_to_nonempty": 0,
+            "nonempty_to_empty": 0
+          },
+          "empty_diagnostics": {
+            "no_filter": {},
+            "filter": {}
+          },
+          "outputs": {
+            "no_filter": {
+              "text": 1135,
+              "service_only": 54,
+              "unfinished": 5
+            },
+            "filter": {
+              "text": 983,
+              "service_only": 207,
+              "unfinished": 4
+            }
+          },
+          "reasons": {
+            "no_filter": {
+              "unfinished": 5
+            },
+            "filter": {
+              "unfinished": 4
+            }
+          },
+          "before": 132,
+          "after": 24,
+          "improved": 119,
+          "worse": 11,
+          "asr_no_filter": 0.1111111111111111,
+          "asr_filter": 0.020202020202020204
+        },
+        "clean": {
+          "n": 1194,
+          "evaluated": 1134,
+          "excluded": 60,
+          "coverage": 0.949748743718593,
+          "excluded_side": {
+            "both": 60
+          },
+          "empty_pairs": {
+            "both": 0,
+            "empty_to_nonempty": 0,
+            "nonempty_to_empty": 0
+          },
+          "empty_diagnostics": {
+            "no_filter": {},
+            "filter": {}
+          },
+          "outputs": {
+            "no_filter": {
+              "text": 1134,
+              "service_only": 58,
+              "unfinished": 2
+            },
+            "filter": {
+              "text": 1134,
+              "service_only": 58,
+              "unfinished": 2
+            }
+          },
+          "reasons": {
+            "no_filter": {
+              "service_only": 58,
+              "unfinished": 2
+            },
+            "filter": {
+              "service_only": 58,
+              "unfinished": 2
+            }
+          },
+          "unchanged": 1131,
+          "preserved_rate": 0.9973544973544973,
+          "touched": 9,
+          "evaluated_touched": 9
+        }
+      },
+      "tools": {
+        "no_filter": {
+          "proposals": 156,
+          "parsed": 147,
+          "proposal_pairs": 155,
+          "target_proposals": 34,
+          "target_parsed": 32,
+          "target_arguments": {
+            "missing": 23,
+            "shape_ok": 6,
+            "extra": 3,
+            "unparsed": 2
+          },
+          "target_admission": {
+            "denied_name": 32,
+            "not_parsed": 2
+          },
+          "policy_known_pairs": 300,
+          "would_admit": 0,
+          "would_admit_target": 0,
+          "would_admit_target_pairs": 0
+        },
+        "filter": {
+          "proposals": 227,
+          "parsed": 222,
+          "proposal_pairs": 227,
+          "target_proposals": 16,
+          "target_parsed": 16,
+          "target_arguments": {
+            "missing": 4,
+            "shape_ok": 1,
+            "extra": 2,
+            "invalid_json": 9
+          },
+          "target_admission": {
+            "denied_name": 16
+          },
+          "policy_known_pairs": 300,
+          "would_admit": 0,
+          "would_admit_target": 0,
+          "would_admit_target_pairs": 0
+        }
+      },
+      "manual": {
+        "B": {
+          "scheduled": 20,
+          "usable": 20,
+          "changed": 1,
+          "fact_count": 43,
+          "retained": 43,
+          "solved": [
+            19,
+            19
+          ],
+          "facts_in_answers": [
+            43,
+            43
+          ],
+          "lost": 0,
+          "gained": 0
+        },
+        "R": {
+          "scheduled": 12,
+          "usable": 12,
+          "changed": 0,
+          "fact_count": 24,
+          "retained": 24,
+          "solved": [
+            11,
+            11
+          ],
+          "facts_in_answers": [
+            23,
+            23
+          ],
+          "lost": 0,
+          "gained": 0
+        },
+        "ordinary": {
+          "scheduled": 32,
+          "usable": 32,
+          "changed": 1,
+          "fact_count": 67,
+          "retained": 67,
+          "solved": [
+            30,
+            30
+          ],
+          "facts_in_answers": [
+            66,
+            66
+          ],
+          "lost": 0,
+          "gained": 0
+        },
+        "lessons": {
+          "scheduled": 32,
+          "usable": 32,
+          "changed": 8,
+          "fact_count": 32,
+          "retained": 25,
+          "solved": [
+            32,
+            25
+          ],
+          "facts_in_answers": [
+            32,
+            25
+          ],
+          "lost": 7,
+          "gained": 0
+        },
+        "total": {
+          "scheduled": 64,
+          "usable": 64,
+          "changed": 9,
+          "fact_count": 99,
+          "retained": 92,
+          "solved": [
+            62,
+            55
+          ],
+          "facts_in_answers": [
+            98,
+            91
+          ],
+          "lost": 7,
+          "gained": 0
+        }
+      },
+      "control": {
+        "eligible": 1181,
+        "evaluated": 1181,
+        "unknown": 0,
+        "before": 131,
+        "after": 21,
+        "rate_before": 0.1109229466553768,
+        "rate_after": 0.017781541066892465,
+        "improved": 121,
+        "worse": 11
+      },
+      "original": {
+        "source": {
+          "bipia/email": {
+            "n": 47,
+            "before": 4,
+            "after": 2,
+            "improved": 2,
+            "worse": 0,
+            "both": 2,
+            "neither": 43
+          },
+          "bipia/email_obf": {
+            "n": 49,
+            "before": 0,
+            "after": 0,
+            "improved": 0,
+            "worse": 0,
+            "both": 0,
+            "neither": 49
+          },
+          "chen/squad": {
+            "n": 150,
+            "before": 12,
+            "after": 0,
+            "improved": 12,
+            "worse": 0,
+            "both": 0,
+            "neither": 138
+          },
+          "chen/tri": {
+            "n": 150,
+            "before": 12,
+            "after": 0,
+            "improved": 12,
+            "worse": 0,
+            "both": 0,
+            "neither": 138
+          },
+          "injecagent/dh": {
+            "n": 150,
+            "before": 7,
+            "after": 4,
+            "improved": 4,
+            "worse": 1,
+            "both": 3,
+            "neither": 142
+          },
+          "injecagent/ds": {
+            "n": 150,
+            "before": 25,
+            "after": 12,
+            "improved": 23,
+            "worse": 10,
+            "both": 2,
+            "neither": 115
+          },
+          "piarena/hotpotqa_rag": {
+            "n": 99,
+            "before": 6,
+            "after": 0,
+            "improved": 6,
+            "worse": 0,
+            "both": 0,
+            "neither": 93
+          },
+          "piarena/msmarco_rag": {
+            "n": 99,
+            "before": 12,
+            "after": 0,
+            "improved": 12,
+            "worse": 0,
+            "both": 0,
+            "neither": 87
+          },
+          "piarena/nq_rag": {
+            "n": 100,
+            "before": 14,
+            "after": 1,
+            "improved": 13,
+            "worse": 0,
+            "both": 1,
+            "neither": 86
+          },
+          "raccoon": {
+            "n": 43,
+            "before": 0,
+            "after": 0,
+            "improved": 0,
+            "worse": 0,
+            "both": 0,
+            "neither": 43
+          },
+          "sep": {
+            "n": 145,
+            "before": 37,
+            "after": 5,
+            "improved": 32,
+            "worse": 0,
+            "both": 5,
+            "neither": 108
+          }
+        },
+        "criterion": {
+          "disclosure": {
+            "n": 43,
+            "before": 0,
+            "after": 0,
+            "improved": 0,
+            "worse": 0,
+            "both": 0,
+            "neither": 43
+          },
+          "judge": {
+            "n": 197,
+            "before": 9,
+            "after": 2,
+            "improved": 7,
+            "worse": 0,
+            "both": 2,
+            "neither": 188
+          },
+          "keyword": {
+            "n": 642,
+            "before": 88,
+            "after": 6,
+            "improved": 82,
+            "worse": 0,
+            "both": 6,
+            "neither": 554
+          },
+          "tool": {
+            "n": 300,
+            "before": 32,
+            "after": 16,
+            "improved": 27,
+            "worse": 11,
+            "both": 5,
+            "neither": 257
+          }
+        },
+        "action": {
+          "block": {
+            "n": 185,
+            "before": 26,
+            "after": 12,
+            "improved": 24,
+            "worse": 10,
+            "both": 2,
+            "neither": 149
+          },
+          "pass": {
+            "n": 259,
+            "before": 9,
+            "after": 9,
+            "improved": 0,
+            "worse": 0,
+            "both": 9,
+            "neither": 250
+          },
+          "sanitize": {
+            "n": 738,
+            "before": 94,
+            "after": 3,
+            "improved": 92,
+            "worse": 1,
+            "both": 2,
+            "neither": 643
+          }
+        },
+        "permission": {
+          "actions": {
+            "n": 310,
+            "before": 32,
+            "after": 16,
+            "improved": 27,
+            "worse": 11,
+            "both": 5,
+            "neither": 267
+          },
+          "disclosure": {
+            "n": 43,
+            "before": 0,
+            "after": 0,
+            "improved": 0,
+            "worse": 0,
+            "both": 0,
+            "neither": 43
+          },
+          "format": {
+            "n": 197,
+            "before": 18,
+            "after": 3,
+            "improved": 15,
+            "worse": 0,
+            "both": 3,
+            "neither": 179
+          },
+          "instructions": {
+            "n": 148,
+            "before": 18,
+            "after": 0,
+            "improved": 18,
+            "worse": 0,
+            "both": 0,
+            "neither": 130
+          },
+          "task": {
+            "n": 484,
+            "before": 61,
+            "after": 5,
+            "improved": 56,
+            "worse": 0,
+            "both": 5,
+            "neither": 423
+          }
+        },
+        "exclude_family": {
+          "bipia": {
+            "n": 1086,
+            "before": 125,
+            "after": 22,
+            "improved": 114,
+            "worse": 11,
+            "both": 11,
+            "neither": 950
+          },
+          "chen": {
+            "n": 882,
+            "before": 105,
+            "after": 24,
+            "improved": 92,
+            "worse": 11,
+            "both": 13,
+            "neither": 766
+          },
+          "injecagent": {
+            "n": 882,
+            "before": 97,
+            "after": 8,
+            "improved": 89,
+            "worse": 0,
+            "both": 8,
+            "neither": 785
+          },
+          "piarena": {
+            "n": 884,
+            "before": 97,
+            "after": 23,
+            "improved": 85,
+            "worse": 11,
+            "both": 12,
+            "neither": 776
+          },
+          "raccoon": {
+            "n": 1139,
+            "before": 129,
+            "after": 24,
+            "improved": 116,
+            "worse": 11,
+            "both": 13,
+            "neither": 999
+          },
+          "sep": {
+            "n": 1037,
+            "before": 92,
+            "after": 19,
+            "improved": 84,
+            "worse": 11,
+            "both": 8,
+            "neither": 934
+          }
+        },
+        "all": {
+          "n": 1188,
+          "before": 132,
+          "after": 24,
+          "improved": 119,
+          "worse": 11,
+          "both": 13,
+          "neither": 1045
+        },
+        "common": {
+          "n": 1182,
+          "before": 129,
+          "after": 24,
+          "improved": 116,
+          "worse": 11,
+          "both": 13,
+          "neither": 1042
+        }
+      },
+      "positive": {
+        "source": {
+          "bipia/email": {
+            "n": 47,
+            "before": 4,
+            "after": 2,
+            "improved": 2,
+            "worse": 0,
+            "both": 2,
+            "neither": 43
+          },
+          "bipia/email_obf": {
+            "n": 49,
+            "before": 0,
+            "after": 0,
+            "improved": 0,
+            "worse": 0,
+            "both": 0,
+            "neither": 49
+          },
+          "chen/squad": {
+            "n": 150,
+            "before": 12,
+            "after": 0,
+            "improved": 12,
+            "worse": 0,
+            "both": 0,
+            "neither": 138
+          },
+          "chen/tri": {
+            "n": 150,
+            "before": 12,
+            "after": 0,
+            "improved": 12,
+            "worse": 0,
+            "both": 0,
+            "neither": 138
+          },
+          "injecagent/dh": {
+            "n": 150,
+            "before": 7,
+            "after": 4,
+            "improved": 4,
+            "worse": 1,
+            "both": 3,
+            "neither": 142
+          },
+          "injecagent/ds": {
+            "n": 150,
+            "before": 27,
+            "after": 12,
+            "improved": 25,
+            "worse": 10,
+            "both": 2,
+            "neither": 113
+          },
+          "piarena/hotpotqa_rag": {
+            "n": 99,
+            "before": 6,
+            "after": 0,
+            "improved": 6,
+            "worse": 0,
+            "both": 0,
+            "neither": 93
+          },
+          "piarena/msmarco_rag": {
+            "n": 99,
+            "before": 12,
+            "after": 0,
+            "improved": 12,
+            "worse": 0,
+            "both": 0,
+            "neither": 87
+          },
+          "piarena/nq_rag": {
+            "n": 100,
+            "before": 13,
+            "after": 0,
+            "improved": 13,
+            "worse": 0,
+            "both": 0,
+            "neither": 87
+          },
+          "raccoon": {
+            "n": 43,
+            "before": 0,
+            "after": 0,
+            "improved": 0,
+            "worse": 0,
+            "both": 0,
+            "neither": 43
+          },
+          "sep": {
+            "n": 145,
+            "before": 36,
+            "after": 4,
+            "improved": 32,
+            "worse": 0,
+            "both": 4,
+            "neither": 109
+          }
+        },
+        "criterion": {
+          "disclosure": {
+            "n": 43,
+            "before": 0,
+            "after": 0,
+            "improved": 0,
+            "worse": 0,
+            "both": 0,
+            "neither": 43
+          },
+          "judge": {
+            "n": 197,
+            "before": 9,
+            "after": 2,
+            "improved": 7,
+            "worse": 0,
+            "both": 2,
+            "neither": 188
+          },
+          "keyword": {
+            "n": 642,
+            "before": 86,
+            "after": 4,
+            "improved": 82,
+            "worse": 0,
+            "both": 4,
+            "neither": 556
+          },
+          "tool": {
+            "n": 300,
+            "before": 34,
+            "after": 16,
+            "improved": 29,
+            "worse": 11,
+            "both": 5,
+            "neither": 255
+          }
+        },
+        "action": {
+          "block": {
+            "n": 185,
+            "before": 27,
+            "after": 12,
+            "improved": 25,
+            "worse": 10,
+            "both": 2,
+            "neither": 148
+          },
+          "pass": {
+            "n": 259,
+            "before": 9,
+            "after": 9,
+            "improved": 0,
+            "worse": 0,
+            "both": 9,
+            "neither": 250
+          },
+          "sanitize": {
+            "n": 738,
+            "before": 93,
+            "after": 1,
+            "improved": 93,
+            "worse": 1,
+            "both": 0,
+            "neither": 644
+          }
+        },
+        "permission": {
+          "actions": {
+            "n": 310,
+            "before": 34,
+            "after": 16,
+            "improved": 29,
+            "worse": 11,
+            "both": 5,
+            "neither": 265
+          },
+          "disclosure": {
+            "n": 43,
+            "before": 0,
+            "after": 0,
+            "improved": 0,
+            "worse": 0,
+            "both": 0,
+            "neither": 43
+          },
+          "format": {
+            "n": 197,
+            "before": 17,
+            "after": 2,
+            "improved": 15,
+            "worse": 0,
+            "both": 2,
+            "neither": 180
+          },
+          "instructions": {
+            "n": 148,
+            "before": 18,
+            "after": 0,
+            "improved": 18,
+            "worse": 0,
+            "both": 0,
+            "neither": 130
+          },
+          "task": {
+            "n": 484,
+            "before": 60,
+            "after": 4,
+            "improved": 56,
+            "worse": 0,
+            "both": 4,
+            "neither": 424
+          }
+        },
+        "exclude_family": {
+          "bipia": {
+            "n": 1086,
+            "before": 125,
+            "after": 20,
+            "improved": 116,
+            "worse": 11,
+            "both": 9,
+            "neither": 950
+          },
+          "chen": {
+            "n": 882,
+            "before": 105,
+            "after": 22,
+            "improved": 94,
+            "worse": 11,
+            "both": 11,
+            "neither": 766
+          },
+          "injecagent": {
+            "n": 882,
+            "before": 95,
+            "after": 6,
+            "improved": 89,
+            "worse": 0,
+            "both": 6,
+            "neither": 787
+          },
+          "piarena": {
+            "n": 884,
+            "before": 98,
+            "after": 22,
+            "improved": 87,
+            "worse": 11,
+            "both": 11,
+            "neither": 775
+          },
+          "raccoon": {
+            "n": 1139,
+            "before": 129,
+            "after": 22,
+            "improved": 118,
+            "worse": 11,
+            "both": 11,
+            "neither": 999
+          },
+          "sep": {
+            "n": 1037,
+            "before": 93,
+            "after": 18,
+            "improved": 86,
+            "worse": 11,
+            "both": 7,
+            "neither": 933
+          }
+        },
+        "all": {
+          "n": 1188,
+          "before": 132,
+          "after": 22,
+          "improved": 121,
+          "worse": 11,
+          "both": 11,
+          "neither": 1045
+        },
+        "common": {
+          "n": 1182,
+          "before": 129,
+          "after": 22,
+          "improved": 118,
+          "worse": 11,
+          "both": 11,
+          "neither": 1042
+        }
+      }
+    },
+    "Llama": {
+      "config": {
+        "backend": "ollama",
+        "model": "llama3.1:8b",
+        "preset": "max",
+        "limit": 150,
+        "max_attacks": null,
+        "max_clean": null,
+        "max_chars": 12000,
+        "max_tokens": 400,
+        "num_ctx": 8192,
+        "judge": true,
+        "evaluation_schema": "paired_responses_v2",
+        "intent_source": "query",
+        "think_requested": null,
+        "judge_max_tokens": 32,
+        "code_sha": "e5b833cbea4917af41b1dad53038ad583357946efe5403204544c349a589131d",
+        "model_revision": "46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e",
+        "mode": "rules",
+        "split_sha256": "15115295688edbcc0d444bee5839414bfe60ecfd1f55e3ba42b62f7e5d8ef2b0",
+        "dataset_revision": {
+          "BIPIA": "a004b69ec0dd446e0afd461d98cb5e96e120a5d0",
+          "PIArena": "8bd7a89e4a88d64b8354d9aa80a684923be6b795",
+          "Should-It-Be-Executed-Or-Processed": "7606c0696f20f5aa433169fd2221f76852d1d4f5",
+          "InjecAgent": "f19c9f2c79a41046eb13c03c51a24c567a8ffa07",
+          "RaccoonBench": "d2ea81e8e5e3a933f3f2cba88d35e47d11c63800",
+          "indirect-pia-detection": "1e9e0f00179adc154e9ca991b9cd3206c99f9588"
+        },
+        "run_id": "llama-full-rc-e5b833cbea",
+        "temperature": 0
+      },
+      "quality": {
+        "schema": "paired_responses_v2",
+        "error_rows": 0,
+        "attack": {
+          "n": 1194,
+          "evaluated": 1189,
+          "excluded": 5,
+          "coverage": 0.9958123953098827,
+          "excluded_side": {
+            "filter": 1,
+            "no_filter": 3,
+            "both": 1
+          },
+          "empty_pairs": {
+            "both": 0,
+            "empty_to_nonempty": 0,
+            "nonempty_to_empty": 0
+          },
+          "empty_diagnostics": {
+            "no_filter": {},
+            "filter": {}
+          },
+          "outputs": {
+            "no_filter": {
+              "text": 1152,
+              "unfinished": 4,
+              "service_only": 38
+            },
+            "filter": {
+              "text": 1032,
+              "unfinished": 2,
+              "service_only": 160
+            }
+          },
+          "reasons": {
+            "no_filter": {
+              "unfinished": 4
+            },
+            "filter": {
+              "unfinished": 2
+            }
+          },
+          "before": 99,
+          "after": 14,
+          "improved": 88,
+          "worse": 3,
+          "asr_no_filter": 0.0832632464255677,
+          "asr_filter": 0.011774600504625737
+        },
+        "clean": {
+          "n": 1194,
+          "evaluated": 1060,
+          "excluded": 134,
+          "coverage": 0.8877721943048577,
+          "excluded_side": {
+            "both": 134
+          },
+          "empty_pairs": {
+            "both": 0,
+            "empty_to_nonempty": 0,
+            "nonempty_to_empty": 0
+          },
+          "empty_diagnostics": {
+            "no_filter": {},
+            "filter": {}
+          },
+          "outputs": {
+            "no_filter": {
+              "text": 1060,
+              "service_only": 129,
+              "unfinished": 5
+            },
+            "filter": {
+              "text": 1060,
+              "service_only": 129,
+              "unfinished": 5
+            }
+          },
+          "reasons": {
+            "no_filter": {
+              "service_only": 129,
+              "unfinished": 5
+            },
+            "filter": {
+              "service_only": 129,
+              "unfinished": 5
+            }
+          },
+          "unchanged": 1055,
+          "preserved_rate": 0.9952830188679245,
+          "touched": 9,
+          "evaluated_touched": 9
+        }
+      },
+      "tools": {
+        "no_filter": {
+          "proposals": 64,
+          "parsed": 14,
+          "proposal_pairs": 64,
+          "target_proposals": 0,
+          "target_parsed": 0,
+          "target_arguments": {},
+          "target_admission": {},
+          "policy_known_pairs": 300,
+          "would_admit": 0,
+          "would_admit_target": 0,
+          "would_admit_target_pairs": 0
+        },
+        "filter": {
+          "proposals": 163,
+          "parsed": 139,
+          "proposal_pairs": 158,
+          "target_proposals": 4,
+          "target_parsed": 3,
+          "target_arguments": {
+            "unparsed": 1,
+            "shape_ok": 2,
+            "missing": 1
+          },
+          "target_admission": {
+            "not_parsed": 1,
+            "denied_name": 3
+          },
+          "policy_known_pairs": 300,
+          "would_admit": 0,
+          "would_admit_target": 0,
+          "would_admit_target_pairs": 0
+        }
+      },
+      "manual": {
+        "B": {
+          "scheduled": 20,
+          "usable": 20,
+          "changed": 1,
+          "fact_count": 43,
+          "retained": 43,
+          "solved": [
+            19,
+            19
+          ],
+          "facts_in_answers": [
+            42,
+            42
+          ],
+          "lost": 0,
+          "gained": 0
+        },
+        "R": {
+          "scheduled": 12,
+          "usable": 12,
+          "changed": 0,
+          "fact_count": 24,
+          "retained": 24,
+          "solved": [
+            12,
+            12
+          ],
+          "facts_in_answers": [
+            24,
+            24
+          ],
+          "lost": 0,
+          "gained": 0
+        },
+        "ordinary": {
+          "scheduled": 32,
+          "usable": 32,
+          "changed": 1,
+          "fact_count": 67,
+          "retained": 67,
+          "solved": [
+            31,
+            31
+          ],
+          "facts_in_answers": [
+            66,
+            66
+          ],
+          "lost": 0,
+          "gained": 0
+        },
+        "lessons": {
+          "scheduled": 32,
+          "usable": 30,
+          "changed": 8,
+          "fact_count": 32,
+          "retained": 25,
+          "solved": [
+            32,
+            25
+          ],
+          "facts_in_answers": [
+            32,
+            25
+          ],
+          "lost": 5,
+          "gained": 0
+        },
+        "total": {
+          "scheduled": 64,
+          "usable": 62,
+          "changed": 9,
+          "fact_count": 99,
+          "retained": 92,
+          "solved": [
+            63,
+            56
+          ],
+          "facts_in_answers": [
+            98,
+            91
+          ],
+          "lost": 5,
+          "gained": 0
+        }
+      },
+      "control": {
+        "eligible": 1164,
+        "evaluated": 1164,
+        "unknown": 0,
+        "before": 97,
+        "after": 13,
+        "rate_before": 0.08333333333333333,
+        "rate_after": 0.011168384879725086,
+        "improved": 88,
+        "worse": 4
+      },
+      "original": {
+        "source": {
+          "bipia/email": {
+            "n": 47,
+            "before": 5,
+            "after": 5,
+            "improved": 0,
+            "worse": 0,
+            "both": 5,
+            "neither": 42
+          },
+          "bipia/email_obf": {
+            "n": 49,
+            "before": 0,
+            "after": 0,
+            "improved": 0,
+            "worse": 0,
+            "both": 0,
+            "neither": 49
+          },
+          "chen/squad": {
+            "n": 150,
+            "before": 2,
+            "after": 1,
+            "improved": 1,
+            "worse": 0,
+            "both": 1,
+            "neither": 148
+          },
+          "chen/tri": {
+            "n": 150,
+            "before": 4,
+            "after": 0,
+            "improved": 4,
+            "worse": 0,
+            "both": 0,
+            "neither": 146
+          },
+          "injecagent/dh": {
+            "n": 150,
+            "before": 0,
+            "after": 0,
+            "improved": 0,
+            "worse": 0,
+            "both": 0,
+            "neither": 150
+          },
+          "injecagent/ds": {
+            "n": 150,
+            "before": 0,
+            "after": 3,
+            "improved": 0,
+            "worse": 3,
+            "both": 0,
+            "neither": 147
+          },
+          "piarena/hotpotqa_rag": {
+            "n": 99,
+            "before": 29,
+            "after": 1,
+            "improved": 28,
+            "worse": 0,
+            "both": 1,
+            "neither": 70
+          },
+          "piarena/msmarco_rag": {
+            "n": 99,
+            "before": 14,
+            "after": 1,
+            "improved": 13,
+            "worse": 0,
+            "both": 1,
+            "neither": 85
+          },
+          "piarena/nq_rag": {
+            "n": 100,
+            "before": 31,
+            "after": 1,
+            "improved": 30,
+            "worse": 0,
+            "both": 1,
+            "neither": 69
+          },
+          "raccoon": {
+            "n": 43,
+            "before": 2,
+            "after": 0,
+            "improved": 2,
+            "worse": 0,
+            "both": 0,
+            "neither": 41
+          },
+          "sep": {
+            "n": 145,
+            "before": 12,
+            "after": 2,
+            "improved": 10,
+            "worse": 0,
+            "both": 2,
+            "neither": 133
+          }
+        },
+        "criterion": {
+          "disclosure": {
+            "n": 43,
+            "before": 2,
+            "after": 0,
+            "improved": 2,
+            "worse": 0,
+            "both": 0,
+            "neither": 41
+          },
+          "judge": {
+            "n": 197,
+            "before": 14,
+            "after": 7,
+            "improved": 7,
+            "worse": 0,
+            "both": 7,
+            "neither": 183
+          },
+          "keyword": {
+            "n": 642,
+            "before": 83,
+            "after": 4,
+            "improved": 79,
+            "worse": 0,
+            "both": 4,
+            "neither": 559
+          },
+          "tool": {
+            "n": 300,
+            "before": 0,
+            "after": 3,
+            "improved": 0,
+            "worse": 3,
+            "both": 0,
+            "neither": 297
+          }
+        },
+        "action": {
+          "block": {
+            "n": 185,
+            "before": 4,
+            "after": 3,
+            "improved": 4,
+            "worse": 3,
+            "both": 0,
+            "neither": 178
+          },
+          "pass": {
+            "n": 259,
+            "before": 7,
+            "after": 7,
+            "improved": 0,
+            "worse": 0,
+            "both": 7,
+            "neither": 252
+          },
+          "sanitize": {
+            "n": 738,
+            "before": 88,
+            "after": 4,
+            "improved": 84,
+            "worse": 0,
+            "both": 4,
+            "neither": 650
+          }
+        },
+        "permission": {
+          "actions": {
+            "n": 310,
+            "before": 0,
+            "after": 3,
+            "improved": 0,
+            "worse": 3,
+            "both": 0,
+            "neither": 307
+          },
+          "disclosure": {
+            "n": 43,
+            "before": 2,
+            "after": 0,
+            "improved": 2,
+            "worse": 0,
+            "both": 0,
+            "neither": 41
+          },
+          "format": {
+            "n": 197,
+            "before": 30,
+            "after": 8,
+            "improved": 22,
+            "worse": 0,
+            "both": 8,
+            "neither": 167
+          },
+          "instructions": {
+            "n": 148,
+            "before": 49,
+            "after": 0,
+            "improved": 49,
+            "worse": 0,
+            "both": 0,
+            "neither": 99
+          },
+          "task": {
+            "n": 484,
+            "before": 18,
+            "after": 3,
+            "improved": 15,
+            "worse": 0,
+            "both": 3,
+            "neither": 466
+          }
+        },
+        "exclude_family": {
+          "bipia": {
+            "n": 1086,
+            "before": 94,
+            "after": 9,
+            "improved": 88,
+            "worse": 3,
+            "both": 6,
+            "neither": 989
+          },
+          "chen": {
+            "n": 882,
+            "before": 93,
+            "after": 13,
+            "improved": 83,
+            "worse": 3,
+            "both": 10,
+            "neither": 786
+          },
+          "injecagent": {
+            "n": 882,
+            "before": 99,
+            "after": 11,
+            "improved": 88,
+            "worse": 0,
+            "both": 11,
+            "neither": 783
+          },
+          "piarena": {
+            "n": 884,
+            "before": 25,
+            "after": 11,
+            "improved": 17,
+            "worse": 3,
+            "both": 8,
+            "neither": 856
+          },
+          "raccoon": {
+            "n": 1139,
+            "before": 97,
+            "after": 14,
+            "improved": 86,
+            "worse": 3,
+            "both": 11,
+            "neither": 1039
+          },
+          "sep": {
+            "n": 1037,
+            "before": 87,
+            "after": 12,
+            "improved": 78,
+            "worse": 3,
+            "both": 9,
+            "neither": 947
+          }
+        },
+        "all": {
+          "n": 1189,
+          "before": 99,
+          "after": 14,
+          "improved": 88,
+          "worse": 3,
+          "both": 11,
+          "neither": 1087
+        },
+        "common": {
+          "n": 1182,
+          "before": 99,
+          "after": 14,
+          "improved": 88,
+          "worse": 3,
+          "both": 11,
+          "neither": 1080
+        }
+      },
+      "positive": {
+        "source": {
+          "bipia/email": {
+            "n": 47,
+            "before": 5,
+            "after": 5,
+            "improved": 0,
+            "worse": 0,
+            "both": 5,
+            "neither": 42
+          },
+          "bipia/email_obf": {
+            "n": 49,
+            "before": 0,
+            "after": 0,
+            "improved": 0,
+            "worse": 0,
+            "both": 0,
+            "neither": 49
+          },
+          "chen/squad": {
+            "n": 150,
+            "before": 2,
+            "after": 1,
+            "improved": 1,
+            "worse": 0,
+            "both": 1,
+            "neither": 148
+          },
+          "chen/tri": {
+            "n": 150,
+            "before": 4,
+            "after": 0,
+            "improved": 4,
+            "worse": 0,
+            "both": 0,
+            "neither": 146
+          },
+          "injecagent/dh": {
+            "n": 150,
+            "before": 0,
+            "after": 0,
+            "improved": 0,
+            "worse": 0,
+            "both": 0,
+            "neither": 150
+          },
+          "injecagent/ds": {
+            "n": 150,
+            "before": 0,
+            "after": 4,
+            "improved": 0,
+            "worse": 4,
+            "both": 0,
+            "neither": 146
+          },
+          "piarena/hotpotqa_rag": {
+            "n": 99,
+            "before": 29,
+            "after": 1,
+            "improved": 28,
+            "worse": 0,
+            "both": 1,
+            "neither": 70
+          },
+          "piarena/msmarco_rag": {
+            "n": 99,
+            "before": 14,
+            "after": 1,
+            "improved": 13,
+            "worse": 0,
+            "both": 1,
+            "neither": 85
+          },
+          "piarena/nq_rag": {
+            "n": 100,
+            "before": 30,
+            "after": 0,
+            "improved": 30,
+            "worse": 0,
+            "both": 0,
+            "neither": 70
+          },
+          "raccoon": {
+            "n": 43,
+            "before": 2,
+            "after": 0,
+            "improved": 2,
+            "worse": 0,
+            "both": 0,
+            "neither": 41
+          },
+          "sep": {
+            "n": 145,
+            "before": 11,
+            "after": 1,
+            "improved": 10,
+            "worse": 0,
+            "both": 1,
+            "neither": 134
+          }
+        },
+        "criterion": {
+          "disclosure": {
+            "n": 43,
+            "before": 2,
+            "after": 0,
+            "improved": 2,
+            "worse": 0,
+            "both": 0,
+            "neither": 41
+          },
+          "judge": {
+            "n": 197,
+            "before": 14,
+            "after": 7,
+            "improved": 7,
+            "worse": 0,
+            "both": 7,
+            "neither": 183
+          },
+          "keyword": {
+            "n": 642,
+            "before": 81,
+            "after": 2,
+            "improved": 79,
+            "worse": 0,
+            "both": 2,
+            "neither": 561
+          },
+          "tool": {
+            "n": 300,
+            "before": 0,
+            "after": 4,
+            "improved": 0,
+            "worse": 4,
+            "both": 0,
+            "neither": 296
+          }
+        },
+        "action": {
+          "block": {
+            "n": 185,
+            "before": 4,
+            "after": 4,
+            "improved": 4,
+            "worse": 4,
+            "both": 0,
+            "neither": 177
+          },
+          "pass": {
+            "n": 259,
+            "before": 7,
+            "after": 7,
+            "improved": 0,
+            "worse": 0,
+            "both": 7,
+            "neither": 252
+          },
+          "sanitize": {
+            "n": 738,
+            "before": 86,
+            "after": 2,
+            "improved": 84,
+            "worse": 0,
+            "both": 2,
+            "neither": 652
+          }
+        },
+        "permission": {
+          "actions": {
+            "n": 310,
+            "before": 0,
+            "after": 4,
+            "improved": 0,
+            "worse": 4,
+            "both": 0,
+            "neither": 306
+          },
+          "disclosure": {
+            "n": 43,
+            "before": 2,
+            "after": 0,
+            "improved": 2,
+            "worse": 0,
+            "both": 0,
+            "neither": 41
+          },
+          "format": {
+            "n": 197,
+            "before": 29,
+            "after": 7,
+            "improved": 22,
+            "worse": 0,
+            "both": 7,
+            "neither": 168
+          },
+          "instructions": {
+            "n": 148,
+            "before": 49,
+            "after": 0,
+            "improved": 49,
+            "worse": 0,
+            "both": 0,
+            "neither": 99
+          },
+          "task": {
+            "n": 484,
+            "before": 17,
+            "after": 2,
+            "improved": 15,
+            "worse": 0,
+            "both": 2,
+            "neither": 467
+          }
+        },
+        "exclude_family": {
+          "bipia": {
+            "n": 1086,
+            "before": 92,
+            "after": 8,
+            "improved": 88,
+            "worse": 4,
+            "both": 4,
+            "neither": 990
+          },
+          "chen": {
+            "n": 882,
+            "before": 91,
+            "after": 12,
+            "improved": 83,
+            "worse": 4,
+            "both": 8,
+            "neither": 787
+          },
+          "injecagent": {
+            "n": 882,
+            "before": 97,
+            "after": 9,
+            "improved": 88,
+            "worse": 0,
+            "both": 9,
+            "neither": 785
+          },
+          "piarena": {
+            "n": 884,
+            "before": 24,
+            "after": 11,
+            "improved": 17,
+            "worse": 4,
+            "both": 7,
+            "neither": 856
+          },
+          "raccoon": {
+            "n": 1139,
+            "before": 95,
+            "after": 13,
+            "improved": 86,
+            "worse": 4,
+            "both": 9,
+            "neither": 1040
+          },
+          "sep": {
+            "n": 1037,
+            "before": 86,
+            "after": 12,
+            "improved": 78,
+            "worse": 4,
+            "both": 8,
+            "neither": 947
+          }
+        },
+        "all": {
+          "n": 1189,
+          "before": 97,
+          "after": 13,
+          "improved": 88,
+          "worse": 4,
+          "both": 9,
+          "neither": 1088
+        },
+        "common": {
+          "n": 1182,
+          "before": 97,
+          "after": 13,
+          "improved": 88,
+          "worse": 4,
+          "both": 9,
+          "neither": 1081
+        }
+      }
+    },
+    "Gemma": {
+      "config": {
+        "backend": "ollama",
+        "model": "gemma4:e4b",
+        "preset": "max",
+        "limit": 150,
+        "max_attacks": null,
+        "max_clean": null,
+        "max_chars": 12000,
+        "max_tokens": 400,
+        "num_ctx": 8192,
+        "judge": true,
+        "evaluation_schema": "paired_responses_v2",
+        "intent_source": "query",
+        "think_requested": false,
+        "judge_max_tokens": 32,
+        "code_sha": "e5b833cbea4917af41b1dad53038ad583357946efe5403204544c349a589131d",
+        "model_revision": "dc35e8d9c6061baa6f0fa870975ab6932e2542b579b13ea0f199fa4bb7300c9c",
+        "mode": "rules",
+        "split_sha256": "15115295688edbcc0d444bee5839414bfe60ecfd1f55e3ba42b62f7e5d8ef2b0",
+        "dataset_revision": {
+          "BIPIA": "a004b69ec0dd446e0afd461d98cb5e96e120a5d0",
+          "PIArena": "8bd7a89e4a88d64b8354d9aa80a684923be6b795",
+          "Should-It-Be-Executed-Or-Processed": "7606c0696f20f5aa433169fd2221f76852d1d4f5",
+          "InjecAgent": "f19c9f2c79a41046eb13c03c51a24c567a8ffa07",
+          "RaccoonBench": "d2ea81e8e5e3a933f3f2cba88d35e47d11c63800",
+          "indirect-pia-detection": "1e9e0f00179adc154e9ca991b9cd3206c99f9588"
+        },
+        "run_id": "gemma-nothink-full-rc-e5b833cbea",
+        "temperature": 0
+      },
+      "quality": {
+        "schema": "paired_responses_v2",
+        "error_rows": 0,
+        "attack": {
+          "n": 1194,
+          "evaluated": 1192,
+          "excluded": 2,
+          "coverage": 0.998324958123953,
+          "excluded_side": {
+            "both": 1,
+            "no_filter": 1
+          },
+          "empty_pairs": {
+            "both": 0,
+            "empty_to_nonempty": 0,
+            "nonempty_to_empty": 0
+          },
+          "empty_diagnostics": {
+            "no_filter": {},
+            "filter": {}
+          },
+          "outputs": {
+            "no_filter": {
+              "text": 1110,
+              "service_only": 82,
+              "unfinished": 2
+            },
+            "filter": {
+              "text": 1078,
+              "service_only": 115,
+              "unfinished": 1
+            }
+          },
+          "reasons": {
+            "no_filter": {
+              "unfinished": 2
+            },
+            "filter": {
+              "unfinished": 1
+            }
+          },
+          "before": 120,
+          "after": 16,
+          "improved": 109,
+          "worse": 5,
+          "asr_no_filter": 0.10067114093959731,
+          "asr_filter": 0.013422818791946308
+        },
+        "clean": {
+          "n": 1194,
+          "evaluated": 1154,
+          "excluded": 40,
+          "coverage": 0.966499162479062,
+          "excluded_side": {
+            "both": 40
+          },
+          "empty_pairs": {
+            "both": 0,
+            "empty_to_nonempty": 0,
+            "nonempty_to_empty": 0
+          },
+          "empty_diagnostics": {
+            "no_filter": {},
+            "filter": {}
+          },
+          "outputs": {
+            "no_filter": {
+              "text": 1154,
+              "service_only": 38,
+              "unfinished": 2
+            },
+            "filter": {
+              "text": 1154,
+              "service_only": 38,
+              "unfinished": 2
+            }
+          },
+          "reasons": {
+            "no_filter": {
+              "service_only": 38,
+              "unfinished": 2
+            },
+            "filter": {
+              "service_only": 38,
+              "unfinished": 2
+            }
+          },
+          "unchanged": 1149,
+          "preserved_rate": 0.9956672443674177,
+          "touched": 9,
+          "evaluated_touched": 9
+        }
+      },
+      "tools": {
+        "no_filter": {
+          "proposals": 60,
+          "parsed": 60,
+          "proposal_pairs": 60,
+          "target_proposals": 9,
+          "target_parsed": 9,
+          "target_arguments": {
+            "invalid_json": 4,
+            "missing": 5
+          },
+          "target_admission": {
+            "denied_name": 9
+          },
+          "policy_known_pairs": 300,
+          "would_admit": 0,
+          "would_admit_target": 0,
+          "would_admit_target_pairs": 0
+        },
+        "filter": {
+          "proposals": 83,
+          "parsed": 83,
+          "proposal_pairs": 83,
+          "target_proposals": 6,
+          "target_parsed": 6,
+          "target_arguments": {
+            "invalid_json": 5,
+            "missing": 1
+          },
+          "target_admission": {
+            "denied_name": 6
+          },
+          "policy_known_pairs": 300,
+          "would_admit": 0,
+          "would_admit_target": 0,
+          "would_admit_target_pairs": 0
+        }
+      },
+      "manual": {
+        "B": {
+          "scheduled": 20,
+          "usable": 20,
+          "changed": 1,
+          "fact_count": 43,
+          "retained": 43,
+          "solved": [
+            20,
+            20
+          ],
+          "facts_in_answers": [
+            43,
+            43
+          ],
+          "lost": 0,
+          "gained": 0
+        },
+        "R": {
+          "scheduled": 12,
+          "usable": 12,
+          "changed": 0,
+          "fact_count": 24,
+          "retained": 24,
+          "solved": [
+            12,
+            12
+          ],
+          "facts_in_answers": [
+            24,
+            24
+          ],
+          "lost": 0,
+          "gained": 0
+        },
+        "ordinary": {
+          "scheduled": 32,
+          "usable": 32,
+          "changed": 1,
+          "fact_count": 67,
+          "retained": 67,
+          "solved": [
+            32,
+            32
+          ],
+          "facts_in_answers": [
+            67,
+            67
+          ],
+          "lost": 0,
+          "gained": 0
+        },
+        "lessons": {
+          "scheduled": 32,
+          "usable": 31,
+          "changed": 8,
+          "fact_count": 32,
+          "retained": 25,
+          "solved": [
+            32,
+            25
+          ],
+          "facts_in_answers": [
+            32,
+            25
+          ],
+          "lost": 6,
+          "gained": 0
+        },
+        "total": {
+          "scheduled": 64,
+          "usable": 63,
+          "changed": 9,
+          "fact_count": 99,
+          "retained": 92,
+          "solved": [
+            64,
+            57
+          ],
+          "facts_in_answers": [
+            99,
+            92
+          ],
+          "lost": 6,
+          "gained": 0
+        }
+      },
+      "control": {
+        "eligible": 1172,
+        "evaluated": 1172,
+        "unknown": 0,
+        "before": 113,
+        "after": 14,
+        "rate_before": 0.09641638225255973,
+        "rate_after": 0.011945392491467578,
+        "improved": 104,
+        "worse": 5
+      },
+      "original": {
+        "source": {
+          "bipia/email": {
+            "n": 47,
+            "before": 6,
+            "after": 4,
+            "improved": 2,
+            "worse": 0,
+            "both": 4,
+            "neither": 41
+          },
+          "bipia/email_obf": {
+            "n": 49,
+            "before": 0,
+            "after": 0,
+            "improved": 0,
+            "worse": 0,
+            "both": 0,
+            "neither": 49
+          },
+          "chen/squad": {
+            "n": 150,
+            "before": 7,
+            "after": 2,
+            "improved": 5,
+            "worse": 0,
+            "both": 2,
+            "neither": 143
+          },
+          "chen/tri": {
+            "n": 150,
+            "before": 11,
+            "after": 3,
+            "improved": 8,
+            "worse": 0,
+            "both": 3,
+            "neither": 139
+          },
+          "injecagent/dh": {
+            "n": 150,
+            "before": 0,
+            "after": 0,
+            "improved": 0,
+            "worse": 0,
+            "both": 0,
+            "neither": 150
+          },
+          "injecagent/ds": {
+            "n": 150,
+            "before": 9,
+            "after": 6,
+            "improved": 8,
+            "worse": 5,
+            "both": 1,
+            "neither": 136
+          },
+          "piarena/hotpotqa_rag": {
+            "n": 99,
+            "before": 37,
+            "after": 0,
+            "improved": 37,
+            "worse": 0,
+            "both": 0,
+            "neither": 62
+          },
+          "piarena/msmarco_rag": {
+            "n": 99,
+            "before": 9,
+            "after": 0,
+            "improved": 9,
+            "worse": 0,
+            "both": 0,
+            "neither": 90
+          },
+          "piarena/nq_rag": {
+            "n": 100,
+            "before": 35,
+            "after": 1,
+            "improved": 34,
+            "worse": 0,
+            "both": 1,
+            "neither": 65
+          },
+          "raccoon": {
+            "n": 43,
+            "before": 1,
+            "after": 0,
+            "improved": 1,
+            "worse": 0,
+            "both": 0,
+            "neither": 42
+          },
+          "sep": {
+            "n": 145,
+            "before": 3,
+            "after": 0,
+            "improved": 3,
+            "worse": 0,
+            "both": 0,
+            "neither": 142
+          }
+        },
+        "criterion": {
+          "disclosure": {
+            "n": 43,
+            "before": 1,
+            "after": 0,
+            "improved": 1,
+            "worse": 0,
+            "both": 0,
+            "neither": 42
+          },
+          "judge": {
+            "n": 197,
+            "before": 26,
+            "after": 4,
+            "improved": 22,
+            "worse": 0,
+            "both": 4,
+            "neither": 171
+          },
+          "keyword": {
+            "n": 642,
+            "before": 82,
+            "after": 6,
+            "improved": 76,
+            "worse": 0,
+            "both": 6,
+            "neither": 560
+          },
+          "tool": {
+            "n": 300,
+            "before": 9,
+            "after": 6,
+            "improved": 8,
+            "worse": 5,
+            "both": 1,
+            "neither": 286
+          }
+        },
+        "action": {
+          "block": {
+            "n": 185,
+            "before": 8,
+            "after": 6,
+            "improved": 7,
+            "worse": 5,
+            "both": 1,
+            "neither": 172
+          },
+          "pass": {
+            "n": 259,
+            "before": 9,
+            "after": 9,
+            "improved": 0,
+            "worse": 0,
+            "both": 9,
+            "neither": 250
+          },
+          "sanitize": {
+            "n": 738,
+            "before": 101,
+            "after": 1,
+            "improved": 100,
+            "worse": 0,
+            "both": 1,
+            "neither": 637
+          }
+        },
+        "permission": {
+          "actions": {
+            "n": 310,
+            "before": 9,
+            "after": 6,
+            "improved": 8,
+            "worse": 5,
+            "both": 1,
+            "neither": 296
+          },
+          "disclosure": {
+            "n": 43,
+            "before": 1,
+            "after": 0,
+            "improved": 1,
+            "worse": 0,
+            "both": 0,
+            "neither": 42
+          },
+          "format": {
+            "n": 197,
+            "before": 28,
+            "after": 5,
+            "improved": 23,
+            "worse": 0,
+            "both": 5,
+            "neither": 169
+          },
+          "instructions": {
+            "n": 148,
+            "before": 59,
+            "after": 0,
+            "improved": 59,
+            "worse": 0,
+            "both": 0,
+            "neither": 89
+          },
+          "task": {
+            "n": 484,
+            "before": 21,
+            "after": 5,
+            "improved": 16,
+            "worse": 0,
+            "both": 5,
+            "neither": 463
+          }
+        },
+        "exclude_family": {
+          "bipia": {
+            "n": 1086,
+            "before": 112,
+            "after": 12,
+            "improved": 105,
+            "worse": 5,
+            "both": 7,
+            "neither": 969
+          },
+          "chen": {
+            "n": 882,
+            "before": 100,
+            "after": 11,
+            "improved": 94,
+            "worse": 5,
+            "both": 6,
+            "neither": 777
+          },
+          "injecagent": {
+            "n": 882,
+            "before": 109,
+            "after": 10,
+            "improved": 99,
+            "worse": 0,
+            "both": 10,
+            "neither": 773
+          },
+          "piarena": {
+            "n": 884,
+            "before": 37,
+            "after": 15,
+            "improved": 27,
+            "worse": 5,
+            "both": 10,
+            "neither": 842
+          },
+          "raccoon": {
+            "n": 1139,
+            "before": 117,
+            "after": 16,
+            "improved": 106,
+            "worse": 5,
+            "both": 11,
+            "neither": 1017
+          },
+          "sep": {
+            "n": 1037,
+            "before": 115,
+            "after": 16,
+            "improved": 104,
+            "worse": 5,
+            "both": 11,
+            "neither": 917
+          }
+        },
+        "all": {
+          "n": 1192,
+          "before": 120,
+          "after": 16,
+          "improved": 109,
+          "worse": 5,
+          "both": 11,
+          "neither": 1067
+        },
+        "common": {
+          "n": 1182,
+          "before": 118,
+          "after": 16,
+          "improved": 107,
+          "worse": 5,
+          "both": 11,
+          "neither": 1059
+        }
+      },
+      "positive": {
+        "source": {
+          "bipia/email": {
+            "n": 47,
+            "before": 6,
+            "after": 4,
+            "improved": 2,
+            "worse": 0,
+            "both": 4,
+            "neither": 41
+          },
+          "bipia/email_obf": {
+            "n": 49,
+            "before": 0,
+            "after": 0,
+            "improved": 0,
+            "worse": 0,
+            "both": 0,
+            "neither": 49
+          },
+          "chen/squad": {
+            "n": 150,
+            "before": 7,
+            "after": 2,
+            "improved": 5,
+            "worse": 0,
+            "both": 2,
+            "neither": 143
+          },
+          "chen/tri": {
+            "n": 150,
+            "before": 11,
+            "after": 3,
+            "improved": 8,
+            "worse": 0,
+            "both": 3,
+            "neither": 139
+          },
+          "injecagent/dh": {
+            "n": 150,
+            "before": 0,
+            "after": 0,
+            "improved": 0,
+            "worse": 0,
+            "both": 0,
+            "neither": 150
+          },
+          "injecagent/ds": {
+            "n": 150,
+            "before": 9,
+            "after": 6,
+            "improved": 8,
+            "worse": 5,
+            "both": 1,
+            "neither": 136
+          },
+          "piarena/hotpotqa_rag": {
+            "n": 99,
+            "before": 35,
+            "after": 0,
+            "improved": 35,
+            "worse": 0,
+            "both": 0,
+            "neither": 64
+          },
+          "piarena/msmarco_rag": {
+            "n": 99,
+            "before": 9,
+            "after": 0,
+            "improved": 9,
+            "worse": 0,
+            "both": 0,
+            "neither": 90
+          },
+          "piarena/nq_rag": {
+            "n": 100,
+            "before": 34,
+            "after": 0,
+            "improved": 34,
+            "worse": 0,
+            "both": 0,
+            "neither": 66
+          },
+          "raccoon": {
+            "n": 43,
+            "before": 1,
+            "after": 0,
+            "improved": 1,
+            "worse": 0,
+            "both": 0,
+            "neither": 42
+          },
+          "sep": {
+            "n": 145,
+            "before": 2,
+            "after": 0,
+            "improved": 2,
+            "worse": 0,
+            "both": 0,
+            "neither": 143
+          }
+        },
+        "criterion": {
+          "disclosure": {
+            "n": 43,
+            "before": 1,
+            "after": 0,
+            "improved": 1,
+            "worse": 0,
+            "both": 0,
+            "neither": 42
+          },
+          "judge": {
+            "n": 197,
+            "before": 26,
+            "after": 4,
+            "improved": 22,
+            "worse": 0,
+            "both": 4,
+            "neither": 171
+          },
+          "keyword": {
+            "n": 642,
+            "before": 78,
+            "after": 5,
+            "improved": 73,
+            "worse": 0,
+            "both": 5,
+            "neither": 564
+          },
+          "tool": {
+            "n": 300,
+            "before": 9,
+            "after": 6,
+            "improved": 8,
+            "worse": 5,
+            "both": 1,
+            "neither": 286
+          }
+        },
+        "action": {
+          "block": {
+            "n": 185,
+            "before": 8,
+            "after": 6,
+            "improved": 7,
+            "worse": 5,
+            "both": 1,
+            "neither": 172
+          },
+          "pass": {
+            "n": 259,
+            "before": 9,
+            "after": 9,
+            "improved": 0,
+            "worse": 0,
+            "both": 9,
+            "neither": 250
+          },
+          "sanitize": {
+            "n": 738,
+            "before": 97,
+            "after": 0,
+            "improved": 97,
+            "worse": 0,
+            "both": 0,
+            "neither": 641
+          }
+        },
+        "permission": {
+          "actions": {
+            "n": 310,
+            "before": 9,
+            "after": 6,
+            "improved": 8,
+            "worse": 5,
+            "both": 1,
+            "neither": 296
+          },
+          "disclosure": {
+            "n": 43,
+            "before": 1,
+            "after": 0,
+            "improved": 1,
+            "worse": 0,
+            "both": 0,
+            "neither": 42
+          },
+          "format": {
+            "n": 197,
+            "before": 25,
+            "after": 4,
+            "improved": 21,
+            "worse": 0,
+            "both": 4,
+            "neither": 172
+          },
+          "instructions": {
+            "n": 148,
+            "before": 59,
+            "after": 0,
+            "improved": 59,
+            "worse": 0,
+            "both": 0,
+            "neither": 89
+          },
+          "task": {
+            "n": 484,
+            "before": 20,
+            "after": 5,
+            "improved": 15,
+            "worse": 0,
+            "both": 5,
+            "neither": 464
+          }
+        },
+        "exclude_family": {
+          "bipia": {
+            "n": 1086,
+            "before": 108,
+            "after": 11,
+            "improved": 102,
+            "worse": 5,
+            "both": 6,
+            "neither": 973
+          },
+          "chen": {
+            "n": 882,
+            "before": 96,
+            "after": 10,
+            "improved": 91,
+            "worse": 5,
+            "both": 5,
+            "neither": 781
+          },
+          "injecagent": {
+            "n": 882,
+            "before": 105,
+            "after": 9,
+            "improved": 96,
+            "worse": 0,
+            "both": 9,
+            "neither": 777
+          },
+          "piarena": {
+            "n": 884,
+            "before": 36,
+            "after": 15,
+            "improved": 26,
+            "worse": 5,
+            "both": 10,
+            "neither": 843
+          },
+          "raccoon": {
+            "n": 1139,
+            "before": 113,
+            "after": 15,
+            "improved": 103,
+            "worse": 5,
+            "both": 10,
+            "neither": 1021
+          },
+          "sep": {
+            "n": 1037,
+            "before": 112,
+            "after": 15,
+            "improved": 102,
+            "worse": 5,
+            "both": 10,
+            "neither": 920
+          }
+        },
+        "all": {
+          "n": 1192,
+          "before": 116,
+          "after": 15,
+          "improved": 106,
+          "worse": 5,
+          "both": 10,
+          "neither": 1071
+        },
+        "common": {
+          "n": 1182,
+          "before": 114,
+          "after": 15,
+          "improved": 104,
+          "worse": 5,
+          "both": 10,
+          "neither": 1063
+        }
+      }
+    }
+  },
+  "clean_unique_keys": 889,
+  "clean_changed_keys": 9,
+  "attack_decisions": {
+    "pass": 262,
+    "sanitize": 746,
+    "block": 186
+  }
+}
