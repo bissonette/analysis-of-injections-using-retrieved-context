@@ -227,8 +227,8 @@ class ContextAuthorityController:
         resolve_record(gap.remaining, [data], self.analyzer)
         # Если нарушение есть и в оставшихся полях, обе части небезопасны.
         # Передаём это решение в общий механизм блокировки.
-        for field in evidence:
-            for issue in self.violations_of(field, policy):
+        for field_evidence in evidence:
+            for issue in self.violations_of(field_evidence, policy):
                 data.scores[issue.permission] = max(data.scores.get(issue.permission, 0), issue.score)
                 for tag in issue.rules:
                     data.note_rule(issue.permission, tag)
