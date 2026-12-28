@@ -143,14 +143,14 @@ def test_engineering_notebook_selects_model_and_skips_gpu_for_comparison(name, t
     env = {}
     exec(settings, env)
     assert env["NAME"] == name and env["COMPARE_ONLY"] and env["gpu"] is None
-    assert env["RUN_ID"] == f"{name.lower()}-01"
+    assert env["RUN_ID"] == f"v2-{name.lower()}-01"
     session = colab.Session(tmp_path, name, env["RUN_ID"])
     assert session.folder == tmp_path / "engineering" / env["RUN_ID"]
     assert session.model == env["MODEL"]
     assert ("--no-think" in session.command()) == (name == "Gemma")
-    # Исторические блокноты должны продолжать загружать свою неизменную версию.
-    assert 'REVISION = "6e3655738c6219322762a8aa2b1a8b30a27fa3a8"' in code[1]
-    assert 'EXPECTED_PACKAGE = "74aca1171daddf2797eba12265982505118076121e79ea9b13db0349827b65df"' in code[1]
+    # Код эксперимента закреплён независимо от последующих коммитов ветки.
+    assert 'REVISION = "88fc2597b9eea2279bf262e5646f7284a27ef00a"' in code[1]
+    assert 'EXPECTED_PACKAGE = "94b92f24241062fc671f8341df5d22961ba676e1cac93665ce1eb719f9bdef67"' in code[1]
     assert "expected_package=EXPECTED_PACKAGE" in code[1]
     for step in code[2:6]:
         exec(step, env)  # без сервера, Google Диска и даже объекта session

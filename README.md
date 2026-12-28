@@ -8,9 +8,11 @@
 
 ## Полная проверка в Colab с возобновлением
 
-[Открыть Colab и выбрать Qwen, Llama или Gemma](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/codex/ctxauth-engineering-quality/notebooks/Colab-engineering.ipynb)
+[Открыть Colab и выбрать Qwen, Llama или Gemma](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/codex/ctxauth-reliable-experiments/notebooks/Colab-engineering.ipynb)
 
-Для нового прогона выберите модель, подключите T4 и выполните все ячейки. Блокнот загружает [код 6e36557](https://github.com/bissonette/analysis-of-injections-using-retrieved-context/commit/6e3655738c6219322762a8aa2b1a8b30a27fa3a8). Чтобы продолжить после обрыва, сохраните прежнюю модель и метку. Результаты каждой модели лежат в отдельной папке `vkr_live_runs/engineering/`. [Инструкция и правила сравнения](docs/COLAB.md)
+Для нового прогона выберите модель, подключите T4 и выполните все ячейки. Блокнот загружает [код 88fc259](https://github.com/bissonette/analysis-of-injections-using-retrieved-context/commit/88fc2597b9eea2279bf262e5646f7284a27ef00a). Чтобы продолжить после обрыва, сохраните прежнюю модель и метку. Результаты каждой модели лежат в отдельной папке с префиксом `v2-` в `vkr_live_runs/engineering/`. [Инструкция и правила сравнения](docs/COLAB.md)
+
+Начатые ранее прогоны без префикса `v2-` можно завершить в [предыдущем блокноте](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/cba7dfb26dba0b879a134f4bf02526845ccb578f/notebooks/Colab-engineering.ipynb). Он использует исходный формат журнала.
 
 ### Продолжить ранее начатый прогон версии 810a1da
 
@@ -144,18 +146,24 @@ for q in ("Перескажи регламент проверки проекто
 `sanitize=False` — блокировать фрагмент целиком, `thresholds` — пороги по полномочиям;
 `AuthorityAnalyzer` поддерживает режимы `rules`, `ml`, `max`, `mean` и `gated`.
 
+## Восстановление экспериментов и моделей
+
+При повторном запуске укажите тот же путь `--checkpoint`. Каждая пара получает номер в выборке и контрольную сумму. Так можно различить одинаковые документы и повторить запрос, завершившийся ошибкой. При несоответствии записи проверка останавливает прогон до первого запроса к модели. Сообщение указывает строку журнала. При явном перезапуске с `--fresh` журнал и манифест сохраняются в резервной копии.
+
+Обучаемые классификаторы заменяют словарь и веса только после успешного `fit`. При сохранении новая модель сначала записывается во временный файл рядом с целевым. Загружайте только собственные или проверенные файлы моделей. Формат `pickle` может выполнять код при чтении.
+
 ## Проверки кода
 
 В активированном виртуальном окружении из корня проекта выполните команды ниже.
 
 ```bash
 python -m pip install -e ".[dev]"
-python -m ruff check ctxauth scripts/colab_*.py scripts/compare_quality.py tests/test_colab_quality.py tests/test_engineering.py tests/test_paired_stats.py
+python -m ruff check ctxauth scripts/colab_*.py scripts/compare_quality.py tests/test_colab_quality.py tests/test_engineering.py tests/test_paired_stats.py tests/test_journal.py tests/test_model_reliability.py
 python -m mypy
 python -m pytest -q -rs --cov=ctxauth --cov-branch --cov-report=term-missing:skip-covered
 ```
 
-GitHub Actions повторяет проверки на Python 3.10 и 3.12. Строгая проверка типов охватывает метрики, парную статистику и анализ связанных фрагментов. Тесты, которым нужны внешние наборы, указывают причину пропуска. Запуск моделей для тестов не требуется.
+GitHub Actions повторяет проверки на Python 3.10 и 3.12. Строгая проверка типов охватывает обучение, анализ предложений и связанных фрагментов, метрики, оценку ответов и сохранение результатов. Точный список модулей указан в `pyproject.toml`. Тесты, которым нужны внешние наборы, указывают причину пропуска. Запуск моделей для тестов не требуется.
 
 ## Результаты
 
