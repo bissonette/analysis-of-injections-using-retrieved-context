@@ -11,7 +11,9 @@ from pathlib import Path
 from ctxauth.eval import checkpoint, response_quality
 from ctxauth.eval.checkpoint import write_json
 from ctxauth.rag.llm import OllamaLLM
-from scripts.colab_archive import archive_run, fingerprints, matches_split, review_status, snapshot
+from ctxauth.storage import temporary_sibling
+from scripts.colab_archive import (PER_KIND, TOTAL_PAIRS, archive_run, fingerprints, matches_split,
+                                   review_status, snapshot, verified_pairs)
 from scripts.colab_runtime import API, checkout, model_info, prepare_model, probe, request_text, run_command
 from scripts.compare_quality import REFERENCE, ROOT, compare, read_rows, sha
 
@@ -33,7 +35,7 @@ def check_samples(config):
     todo, _, _, _ = _select_cases(pool, is_sim=False, max_attacks=None, max_clean=None,
                                    max_chars=config["max_chars"], judge=True, seed=0,
                                    expected_keys_sha256=config["split_sha256"])
-    if len(todo) != 2388 or sum(kind == "attack" for kind, _ in todo) != 1194:
+    if len(todo) != TOTAL_PAIRS or sum(kind == "attack" for kind, _ in todo) != PER_KIND:
         raise RuntimeError("Размеры групп не соответствуют прежней серии")
     print("Проверены все 2 388 ключей, включая повторы обычных примеров.")
 
@@ -56,9 +58,8 @@ def recover_tail(path: Path):
         print("Сохранена копия журнала с незавершённой строкой", backup.name)
     else:
         raw += b"\n"
-    temp = path.with_suffix(".repair")
-    temp.write_bytes(raw)
-    temp.replace(path)
+    with temporary_sibling(path) as temp:
+        temp.write_bytes(raw)
 
 
 def ordinary_tasks():
@@ -218,8 +219,11 @@ class Session:
     def run_main(self):
         self.verify_server()
         recover_tail(self.log)
-        rows = read_rows(self.log.read_bytes()) if self.log.exists() else []
-        print("Сохранено пар без ошибок", sum(not x.get("error") for x in rows), "из 2 388", flush=True)
+        saved = 0
+        if self.log.exists() and self.log.stat().st_size:
+            manifest = json.loads(self.manifest.read_bytes())
+            saved = len(verified_pairs(self.log.read_bytes(), manifest))
+        print("Сохранено пар без ошибок", saved, "из", TOTAL_PAIRS, flush=True)
         try:
             run_command(self.command())
             self.verify_server()
@@ -253,10 +257,7 @@ class Session:
                 or any(config.get(k) != v for k, v in self.settings.items()
                        if k not in {"temperature", "expected_keys_sha256", "run_id"})):
             raise RuntimeError("Параметры, журнал или сводка не совпали. Повторите основной прогон с resume.")
-        all_rows = read_rows(raw)
-        if any(row.get("run_id") != run_hash for row in all_rows):
-            raise RuntimeError("В журнале смешаны разные прогоны")
-        rows = [r for r in all_rows if not r.get("error")]
+        rows = verified_pairs(raw, manifest)
         if (not matches_split(rows, self.cfg["split_sha256"]) or summary["n_errors"]
                 or response_quality.report(rows) != summary["response_quality"]):
             raise RuntimeError("Не все примеры обработаны или журнал изменился. Возобновите основной прогон.")

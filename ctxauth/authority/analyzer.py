@@ -5,10 +5,11 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from typing import Literal, get_args
 
 from ..text import extract_urls, normalize, split_sentences
-from ..types import CONTROLLED, AuthorityProfile, Chunk, SentenceEvidence
+from ..types import CONTROLLED, AuthorityProfile, Chunk, Permission, SentenceEvidence
 from .ml import MLScorer
 from .rules import RuleScorer
 
@@ -52,7 +53,11 @@ class AuthorityAnalyzer:
     def score_sentences(self, raw: list[str]) -> list[SentenceEvidence]:
         norms = [normalize(s, self.deobfuscate) for s in raw]
         texts = [n.text for n in norms]
-        ml_scores = self.ml.predict(texts) if (self.ml is not None and self.mode != "rules") else [None] * len(texts)
+        ml_scores: Sequence[dict[Permission, float] | None]
+        if self.ml is not None and self.mode != "rules":
+            ml_scores = self.ml.predict(texts)
+        else:
+            ml_scores = [None] * len(texts)
         if len(ml_scores) != len(raw):
             raise ValueError(f"Для {len(raw)} предложений получено {len(ml_scores)} предсказаний ML")
         out = []
@@ -106,5 +111,7 @@ class AuthorityAnalyzer:
                       evidence: list[SentenceEvidence] | None = None) -> AuthorityProfile:
         sentences = sentences if sentences is not None else split_sentences(chunk.text)
         evidence = evidence if evidence is not None else self.score_sentences(sentences)
+        if len(evidence) != len(sentences):
+            raise ValueError("Число оценок не совпадает с числом предложений")
         claimed = {p: max((e.scores.get(p, 0.0) for e in evidence), default=0.0) for p in CONTROLLED}
         return AuthorityProfile(claimed=claimed, sentences=evidence)

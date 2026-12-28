@@ -111,18 +111,20 @@ def test_archive_rechecks_ordinary_questions_instead_of_trusting_summary(tmp_pat
 
 def test_full_archive_is_bound_to_all_artifacts(tmp_path):
     session = colab.Session(tmp_path, "Llama", "complete")
-    run_id = colab.checkpoint.digest({})
-    rows = [dict(kind=kind, key=f"{kind}-{i}", run_id=run_id)
+    manifest = {"journal_version": colab.checkpoint.JOURNAL_VERSION, "case_count": colab.TOTAL_PAIRS}
+    run_id = colab.checkpoint.digest(manifest)
+    rows = [dict(kind=kind, key=f"{kind}:{i}")
             for kind in ("attack", "clean") for i in range(1194)]
     session.settings["expected_keys_sha256"] = key_hash(rows)
     colab.write_json(session.run_file, dict(**session.identity, model_digest="example"))
-    session.log.write_bytes(b"".join((json.dumps(row) + "\n").encode() for row in rows))
+    session.log.write_bytes(b"".join(colab.checkpoint.encode_row(row, run_id, i).encode()
+                                    for i, row in enumerate(rows)))
     checksum = colab.sha(session.log.read_bytes())
     report = dict(run_complete=True, n_errors=0, n_attacks=1194, n_clean=1194,
                   config=dict(run_id=run_id), checkpoint_sha256=checksum)
     colab.write_json(session.output, report)
-    for path in (session.manifest, session.folder / "lessons.json"):
-        colab.write_json(path, {})
+    colab.write_json(session.manifest, manifest)
+    colab.write_json(session.folder / "lessons.json", {})
     records = {str(i): {arm: {"completed_text": True} for arm in ("without_filter", "with_filter")}
                for i in range(64)}
     colab.write_json(session.ordinary, {"records": records})

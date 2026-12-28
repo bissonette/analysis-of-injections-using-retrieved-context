@@ -7,11 +7,14 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from ctxauth.eval import checkpoint
-from scripts.compare_quality import key_hash, read_rows, sha
+from ctxauth.storage import temporary_sibling
+from scripts.compare_quality import key_hash, sha
 
 SOURCE_FILES = ("run.json", "results.jsonl", "results.jsonl.manifest.json", "results.json",
                 "ordinary.json", "lessons.json", "review-status.json")
 TABLES = ("comparison.csv", "changes.csv")
+PER_KIND = 1194
+TOTAL_PAIRS = 2 * PER_KIND
 
 
 def review_status(records: dict, expected: int) -> dict:
@@ -32,8 +35,17 @@ def fingerprints(files: dict[str, bytes]) -> dict[str, str]:
     return {name: sha(raw) for name, raw in files.items()}
 
 
+def verified_pairs(raw: bytes, manifest: dict) -> list[dict]:
+    """Применить те же проверки, что при возобновлении основного прогона."""
+    if (manifest.get("journal_version") != checkpoint.JOURNAL_VERSION
+            or manifest.get("case_count") != TOTAL_PAIRS):
+        raise checkpoint.JournalError("Неожиданный формат или размер выборки. Откройте исходный блокнот.")
+    saved = checkpoint.verified_rows(raw.split(b"\n"), checkpoint.digest(manifest), TOTAL_PAIRS)
+    return [saved[i] for i in sorted(saved)]
+
+
 def matches_split(rows: list[dict], expected_hash: str) -> bool:
-    return (Counter(row["kind"] for row in rows) == {"attack": 1194, "clean": 1194}
+    return (Counter(row["kind"] for row in rows) == {"attack": PER_KIND, "clean": PER_KIND}
             and key_hash(rows) == expected_hash)
 
 
@@ -42,18 +54,16 @@ def _complete(files: dict[str, bytes], comparison: dict) -> bool:
         return False
     report = json.loads(files["results.json"])
     run = json.loads(files["run.json"])
-    run_id = checkpoint.digest(json.loads(files["results.jsonl.manifest.json"]))
-    entries = read_rows(files["results.jsonl"])
-    if any(not isinstance(row, dict) or row.get("run_id") != run_id for row in entries):
-        return False
-    rows = [row for row in entries if not row.get("error")]
+    manifest = json.loads(files["results.jsonl.manifest.json"])
+    run_id = checkpoint.digest(manifest)
+    rows = verified_pairs(files["results.jsonl"], manifest)
     if not matches_split(rows, run["settings"]["expected_keys_sha256"]):
         return False
     records = json.loads(files["ordinary.json"])["records"]
     status = review_status(records, 64)
     return (report["run_complete"] is True and not report["n_errors"]
             and report["config"]["run_id"] == run_id
-            and report["n_attacks"] == report["n_clean"] == 1194
+            and report["n_attacks"] == report["n_clean"] == PER_KIND
             and report["checkpoint_sha256"] == comparison["checkpoint_sha256"] == sha(files["results.jsonl"])
             and status["pending"] == 0 and status == json.loads(files["review-status.json"])
             and comparison["ordinary"]["saved"] == len(records)
@@ -73,23 +83,19 @@ def archive_run(folder: Path) -> Path:
             if info["artifact_sha256"] == fingerprints(files):
                 complete = _complete(files, info)
                 files[comparison.name] = raw
-        except (ValueError, KeyError, TypeError) as exc:
+        except (checkpoint.JournalError, ValueError, KeyError, TypeError) as exc:
             print("Не удалось подтвердить полноту архива.", type(exc).__name__)
     if comparison.name not in files:
         for name in TABLES:
             files.pop(name, None)
         print("Для актуальных таблиц выполните ячейку сравнения.")
     archive = folder / (folder.name + (".zip" if complete else "-partial.zip"))
-    tmp = archive.with_suffix(".zip.tmp")
-    try:
+    with temporary_sibling(archive) as tmp:
         with ZipFile(tmp, "w", compression=ZIP_DEFLATED) as z:
             for name, content in files.items():
                 z.writestr(name, content)
         with ZipFile(tmp) as z:
             if z.testzip() is not None:
                 raise RuntimeError("Ошибка проверки ZIP")
-        tmp.replace(archive)
-    finally:
-        tmp.unlink(missing_ok=True)
     print("Полный архив" if complete else "Промежуточный архив", archive)
     return archive

@@ -6,15 +6,14 @@ one-vs-rest): её роль — обобщать правила на переф�
 """
 from __future__ import annotations
 
-import pickle
 from pathlib import Path
 
 import numpy as np
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.linear_model import LogisticRegression
+from sklearn.base import clone
 from sklearn.multiclass import OneVsRestClassifier
-from sklearn.pipeline import FeatureUnion
 
+from ..learning import logistic_regression, text_features
+from ..storage import load_trusted_model, save_model
 from ..types import CONTROLLED
 from ..types import Permission as P
 
@@ -22,46 +21,45 @@ from ..types import Permission as P
 class MLScorer:
     def __init__(self, C: float = 4.0, labels: tuple[P, ...] = CONTROLLED):
         self.labels = labels
-        self.features = FeatureUnion([
-            ("w", TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True, min_df=2, lowercase=True)),
-            ("c", TfidfVectorizer(analyzer="char_wb", ngram_range=(2, 5), sublinear_tf=True, min_df=3, max_features=150_000)),
-        ])
-        self.clf = OneVsRestClassifier(LogisticRegression(C=C, max_iter=2000, class_weight="balanced"))
+        self.features = text_features(sublinear_chars=True)
+        self.clf = OneVsRestClassifier(logistic_regression(C))
         self.fitted = False
         self.trainable: tuple[P, ...] = ()
 
     def fit(self, sentences: list[str], labels: list[set[P]], min_pos: int = 5) -> "MLScorer":
-        # Обучаемся только на полномочиях, для которых есть достаточно положительных примеров;
-        # для остальных ML просто не даёт оценки (в режиме "max" их закрывают правила).
-        Y_all = np.array([[int(p in ls) for p in self.labels] for ls in labels])
-        counts = Y_all.sum(axis=0)
-        self.trainable = tuple(p for p, c in zip(self.labels, counts) if c >= min_pos)
-        if not self.trainable:
+        if not sentences or len(sentences) != len(labels):
+            raise ValueError("Нужны обучающие примеры и одинаковое число предложений и меток")
+        if min_pos < 1:
+            raise ValueError("min_pos должен быть положительным")
+        targets = np.array([[int(p in row) for p in self.labels] for row in labels])
+        keep = targets.sum(axis=0) >= min_pos
+        trainable = tuple(p for p, use in zip(self.labels, keep, strict=True) if use)
+        if not trainable:
             raise ValueError("нет полномочий с достаточным числом положительных примеров")
-        Y = np.array([[int(p in ls) for p in self.trainable] for ls in labels])
-        X = self.features.fit_transform(sentences)
-        self.clf.fit(X, Y)
+        # Если обучение сорвётся, словарь, оценки и порядок меток останутся согласованы.
+        features, classifier = clone(self.features), clone(self.clf)
+        classifier.fit(features.fit_transform(sentences), targets[:, keep])
+        self.features, self.clf, self.trainable = features, classifier, trainable
         self.fitted = True
         return self
 
     def predict(self, sentences: list[str]) -> list[dict[P, float]]:
         if not sentences:
             return []
-        import numpy as np
-
+        if not self.fitted:
+            raise ValueError("Сначала обучите MLScorer методом fit")
         proba = np.asarray(self.clf.predict_proba(self.features.transform(sentences)))
         # Единственное обучаемое полномочие: OneVsRestClassifier возвращает (n, 2)
         # (столбцы P(класс=0), P(класс=1)) вместо (n, 1) — берём вероятность положительного класса.
         if len(self.trainable) == 1 and proba.shape[1] == 2:
             proba = proba[:, 1:2]
+        if proba.shape != (len(sentences), len(self.trainable)):
+            raise ValueError("Размер матрицы вероятностей не соответствует предложениям и меткам")
         return [{p: float(row[j]) for j, p in enumerate(self.trainable)} for row in proba]
 
     def save(self, path: str | Path) -> None:
-        Path(path).parent.mkdir(parents=True, exist_ok=True)
-        with open(path, "wb") as f:
-            pickle.dump(self, f)
+        save_model(self, path)
 
     @staticmethod
     def load(path: str | Path) -> "MLScorer":
-        with open(path, "rb") as f:
-            return pickle.load(f)
+        return load_trusted_model(path, MLScorer)

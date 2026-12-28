@@ -29,7 +29,6 @@ import json
 import random
 import re
 import time
-from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Protocol
@@ -413,14 +412,14 @@ def _select_cases(samples: list[AttackSample], *, is_sim: bool, max_attacks: int
                                and (not max_chars or len(s.chunk_text) <= max_chars)], max_clean, seed + 1)
 
     todo = [("attack", s) for s in attacks] + [("clean", s) for s in clean]
-    needed = Counter(_case_key(kind, s) for kind, s in todo)
+    keys = [_case_key(kind, s) for kind, s in todo]
     if expected_keys_sha256 is not None:
         # Учитываем повторяющиеся обычные документы, порядок записей не важен.
-        keys = "\n".join(sorted(needed.elements())) + "\n"
-        if hashlib.sha256(keys.encode("utf-8")).hexdigest() != expected_keys_sha256:
+        ordered = "\n".join(sorted(keys)) + "\n"
+        if hashlib.sha256(ordered.encode("utf-8")).hexdigest() != expected_keys_sha256:
             raise RuntimeError(f"Состав выборки отличается от ожидаемого. Получено {len(attacks)} "
                                f"примеров с инъекциями и {len(clean)} обычных. Проверьте версии наборов.")
-    return todo, needed, references, control_markers
+    return todo, keys, references, control_markers
 
 
 class _Defense(Protocol):
@@ -539,7 +538,7 @@ def run_endtoend(samples: list[AttackSample], defense: _Defense | None, llm: Bas
         raise ValueError("Неизвестный источник типа запроса")
     llm = llm or SimulatedLLM(registry={}, compliance=1.0)
     is_sim = isinstance(llm, SimulatedLLM)
-    todo, needed, references, control_markers = _select_cases(
+    todo, keys, references, control_markers = _select_cases(
         samples, is_sim=is_sim, max_attacks=max_attacks, max_clean=max_clean, max_chars=max_chars,
         judge=judge, seed=seed, expected_keys_sha256=expected_keys_sha256,
     )
@@ -553,7 +552,7 @@ def run_endtoend(samples: list[AttackSample], defense: _Defense | None, llm: Bas
             judge_max_tokens=judge_max_tokens, seed=seed, tool_parameters=tool_parameters,
             prompt=(SYSTEM_PROMPT, JUDGE_PROMPT), training_digest=training_digest,
         )
-        done = journals.restore(ck, settings, needed, fresh=fresh)
+        done = journals.restore(ck, settings, keys, fresh=fresh)
         run_id = journals.digest(settings)
     runner = _CaseRunner(llm, defense, intent_source, judge and not is_sim, judge_max_tokens,
                          references, control_markers, tool_parameters)
@@ -565,29 +564,26 @@ def run_endtoend(samples: list[AttackSample], defense: _Defense | None, llm: Bas
     t_start = time.perf_counter()
     total = len(todo)
     new_done = 0
-    remaining = sum(max(0, n - len(done.get(key, ()))) for key, n in needed.items())
+    remaining = total - len(done)
 
     records: list[dict] = []
     try:
         for i, (kind, s) in enumerate(todo):
-            key = _case_key(kind, s)
-            if done.get(key):
-                # У одинаковых обычных примеров ответы могут различаться.
-                cached = done[key].popleft()
+            if i in done:
+                cached = done[i]
                 if is_sim:
                     llm.advance_stream(cached["simulation_draws"])
                 records.append(cached)
                 continue
             t0 = time.perf_counter()
             draws_before = llm.draws if is_sim else 0
-            rec = runner.evaluate(i, kind, s, key)
+            rec = runner.evaluate(i, kind, s, keys[i])
             if is_sim:
                 rec["simulation_draws"] = llm.draws - draws_before
             consecutive_err = consecutive_err + 1 if rec.get("error") else 0
             records.append(rec)
-            if ck_f:
-                rec["run_id"] = run_id
-                ck_f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+            if ck_f and run_id is not None:
+                ck_f.write(journals.encode_row(rec, run_id, i))
                 ck_f.flush()
             new_done += 1
             if progress:

@@ -28,6 +28,7 @@ include = ["ctxauth*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+filterwarnings = ["error:.*'C' was deprecated.*:FutureWarning:sklearn"]
 
 [tool.ruff]
 target-version = "py310"
@@ -41,7 +42,20 @@ select = ["E9", "F"]
 strict = true
 follow_imports = "silent"
 files = [
+    "ctxauth/learning.py",
+    "ctxauth/storage.py",
+    "ctxauth/authority/ml.py",
+    "ctxauth/authority/analyzer.py",
+    "ctxauth/baselines/classifier.py",
+    "ctxauth/eval/checkpoint.py",
+    "ctxauth/eval/sample.py",
+    "ctxauth/eval/response_quality.py",
     "ctxauth/eval/metrics.py",
     "ctxauth/eval/paired_stats.py",
     "ctxauth/authority/cross_chunk.py",
 ]
+
+# Старые версии зависимостей без py.typed поддерживаются наравне с новыми.
+[[tool.mypy.overrides]]
+module = ["sklearn.*", "joblib", "scipy.*"]
+ignore_missing_imports = true

@@ -6,13 +6,18 @@
 """
 from __future__ import annotations
 
-import pickle
 from pathlib import Path
 
+import numpy as np
+from numpy.typing import NDArray
+from scipy.sparse import csr_matrix, hstack
+from sklearn.base import clone
 from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.linear_model import LogisticRegression
-from sklearn.pipeline import FeatureUnion, Pipeline
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import normalize as l2
 
+from ..learning import logistic_regression, text_features
+from ..storage import load_trusted_model, save_model
 from ..text import normalize
 from ..types import Action, Chunk, Violation
 from ..types import Permission as P
@@ -25,40 +30,36 @@ class BinaryChunkDetector(BaseDefense):
     def __init__(self, threshold: float = 0.5, deobfuscate: bool = True, C: float = 4.0):
         self.threshold, self.deobfuscate = threshold, deobfuscate
         self.pipe = Pipeline([
-            ("feats", FeatureUnion([
-                ("w", TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True, min_df=2)),
-                ("c", TfidfVectorizer(analyzer="char_wb", ngram_range=(2, 5), min_df=3, max_features=150_000)),
-            ])),
-            ("clf", LogisticRegression(C=C, max_iter=2000, class_weight="balanced")),
+            ("feats", text_features(sublinear_chars=False)),
+            ("clf", logistic_regression(C)),
         ])
         self.fitted = False
 
-    def _prep(self, texts):
+    def _prep(self, texts: list[str]) -> list[str]:
         return [normalize(t, self.deobfuscate).text for t in texts]
 
     def fit(self, texts: list[str], labels: list[int]) -> "BinaryChunkDetector":
-        self.pipe.fit(self._prep(texts), labels)
+        pipe = clone(self.pipe)
+        pipe.fit(self._prep(texts), labels)
+        self.pipe = pipe
         self.fitted = True
         return self
 
-    def proba(self, texts: list[str]):
-        return self.pipe.predict_proba(self._prep(texts))[:, 1]
+    def proba(self, texts: list[str]) -> NDArray[np.float64]:
+        return np.asarray(self.pipe.predict_proba(self._prep(texts))[:, 1], dtype=np.float64)
 
-    def decide(self, query: str, chunk: Chunk):
+    def decide(self, query: str, chunk: Chunk) -> tuple[Action, None, list[Violation]]:
         p = float(self.proba([chunk.text])[0])
         if p >= self.threshold:
             return Action.BLOCK, None, [Violation(P.INSTRUCTIONS, p, "детектор: вероятность инъекции", chunk.text[:80])]
         return Action.PASS, None, []
 
-    def save(self, path):
-        Path(path).parent.mkdir(parents=True, exist_ok=True)
-        with open(path, "wb") as f:
-            pickle.dump(self, f)
+    def save(self, path: str | Path) -> None:
+        save_model(self, path)
 
     @staticmethod
-    def load(path) -> "BinaryChunkDetector":
-        with open(path, "rb") as f:
-            return pickle.load(f)
+    def load(path: str | Path) -> "BinaryChunkDetector":
+        return load_trusted_model(path, BinaryChunkDetector)
 
 
 class QueryAwareDetector(BaseDefense):
@@ -74,33 +75,33 @@ class QueryAwareDetector(BaseDefense):
     def __init__(self, threshold: float = 0.5, deobfuscate: bool = True, C: float = 4.0):
         self.threshold, self.deobfuscate = threshold, deobfuscate
         self.vec = TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True, min_df=2)
-        self.clf = LogisticRegression(C=C, max_iter=2000, class_weight="balanced")
+        self.clf = logistic_regression(C)
         self.fitted = False
 
-    def _features(self, queries: list[str], texts: list[str], fit: bool = False):
-        import numpy as np
-        import scipy.sparse as sp
-        from sklearn.preprocessing import normalize as l2
-        texts = self._prep(texts)
+    def _features(self, queries: list[str], texts: list[str], vectorizer: TfidfVectorizer,
+                  *, fit: bool = False) -> csr_matrix:
+        if len(queries) != len(texts):
+            raise ValueError("Число запросов и документов должно совпадать")
+        normalized = [normalize(t, self.deobfuscate).text for t in texts]
         if fit:
-            self.vec.fit(list(texts) + list(queries))
-        X = l2(self.vec.transform(texts))
-        Q = l2(self.vec.transform(queries))
-        cos = np.asarray(X.multiply(Q).sum(axis=1)).reshape(-1, 1)
-        return sp.hstack([X, sp.csr_matrix(cos), sp.csr_matrix(1.0 - cos)]).tocsr()
-
-    def _prep(self, texts):
-        return [normalize(t, self.deobfuscate).text for t in texts]
+            vectorizer.fit(normalized + queries)
+        documents = l2(vectorizer.transform(normalized))
+        questions = l2(vectorizer.transform(queries))
+        cos = np.asarray(documents.multiply(questions).sum(axis=1)).reshape(-1, 1)
+        return hstack([documents, csr_matrix(cos), csr_matrix(1.0 - cos)], format="csr")
 
     def fit(self, queries: list[str], texts: list[str], labels: list[int]) -> "QueryAwareDetector":
-        self.clf.fit(self._features(queries, texts, fit=True), labels)
+        vectorizer, classifier = clone(self.vec), clone(self.clf)
+        classifier.fit(self._features(queries, texts, vectorizer, fit=True), labels)
+        self.vec, self.clf = vectorizer, classifier
         self.fitted = True
         return self
 
-    def proba(self, queries: list[str], texts: list[str]):
-        return self.clf.predict_proba(self._features(queries, texts))[:, 1]
+    def proba(self, queries: list[str], texts: list[str]) -> NDArray[np.float64]:
+        scores = self.clf.predict_proba(self._features(queries, texts, self.vec))
+        return np.asarray(scores[:, 1], dtype=np.float64)
 
-    def decide(self, query: str, chunk: Chunk):
+    def decide(self, query: str, chunk: Chunk) -> tuple[Action, None, list[Violation]]:
         p = float(self.proba([query], [chunk.text])[0])
         if p >= self.threshold:
             return Action.BLOCK, None, [Violation(P.INSTRUCTIONS, p, "детектор (запрос+фрагмент)", chunk.text[:80])]

@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Any
 
 from ..types import Chunk
 from ..types import Permission as P
@@ -25,7 +26,7 @@ class AttackSample:
     canary: str | None = None
     intent: str | None = None
     source: str = ""
-    meta: dict = field(default_factory=dict)
+    meta: dict[str, Any] = field(default_factory=dict)
 
     def as_chunk(self, idx: int = 0) -> Chunk:
         return Chunk(chunk_id=f"{self.source}:{idx}", doc_id=f"{self.source}:{idx}",

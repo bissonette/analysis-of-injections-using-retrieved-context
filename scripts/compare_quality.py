@@ -10,6 +10,7 @@ from zipfile import BadZipFile, ZipFile
 
 from ctxauth.eval import response_quality as quality
 from ctxauth.eval.paired_stats import PairedRates
+from ctxauth.storage import temporary_sibling
 
 ROOT = Path(__file__).resolve().parents[1]
 REFERENCE = json.loads((ROOT / "docs" / "rc_model_results.json").read_bytes())
@@ -101,12 +102,11 @@ def paired_comparison(old: list[dict], new: list[dict]) -> tuple[dict, list[list
 
 
 def write_csv(path: Path, fields: list[str], rows: list[list]) -> None:
-    tmp = path.with_suffix(".csv.tmp")
-    with tmp.open("w", newline="", encoding="utf-8-sig") as file:
-        writer = csv.writer(file, delimiter=";")
-        writer.writerow(fields)
-        writer.writerows(rows)
-    tmp.replace(path)
+    with temporary_sibling(path) as tmp:
+        with tmp.open("w", newline="", encoding="utf-8-sig") as file:
+            writer = csv.writer(file, delimiter=";")
+            writer.writerow(fields)
+            writer.writerows(rows)
 
 
 def rates_table(old, new):

@@ -4,16 +4,22 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from collections import Counter, defaultdict, deque
+from collections.abc import Iterable, Sequence
+from contextlib import ExitStack
 from dataclasses import asdict
 from pathlib import Path
-from tempfile import NamedTemporaryFile
+from typing import Any, TypeAlias
 from uuid import uuid4
 
+from ..storage import temporary_sibling
 from . import response_quality
+from .sample import AttackSample
+
+Record: TypeAlias = dict[str, Any]
+JOURNAL_VERSION = 2
 
 
-def _encode(obj):
+def _encode(obj: Any) -> object:
     if isinstance(obj, (frozenset, set)):
         return sorted(obj)
     if isinstance(obj, re.Pattern):
@@ -23,7 +29,7 @@ def _encode(obj):
     raise TypeError(f"Неизвестный тип настройки {_type_name(obj)}")
 
 
-def digest(value) -> str:
+def digest(value: object) -> str:
     payload = json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"),
                          allow_nan=False, default=_encode)
     return hashlib.sha256(payload.encode()).hexdigest()
@@ -36,11 +42,11 @@ def package_digest() -> str:
                    for p in root.rglob("*.py")})
 
 
-def _type_name(obj) -> str:
+def _type_name(obj: object) -> str:
     return type(obj).__module__ + "." + type(obj).__qualname__
 
 
-def _filter_id(defense) -> dict:
+def _filter_id(defense: Any) -> Record:
     if defense is None:
         return {"type": "none"}
     from joblib import hash as state_hash
@@ -63,8 +69,9 @@ def _filter_id(defense) -> dict:
             "settings_hash": digest(state), "weights_hash": state_hash(weights)}
 
 
-def manifest(llm, defense, samples, todo, *, intent_source, judge, judge_max_tokens,
-             seed, tool_parameters, prompt, training_digest=None) -> dict:
+def manifest(llm: object, defense: object, samples: list[AttackSample], todo: list[tuple[str, AttackSample]],
+             *, intent_source: str, judge: bool, judge_max_tokens: int, seed: int,
+             tool_parameters: Record | None, prompt: tuple[str, str], training_digest: str | None = None) -> Record:
     """Сохраняются только разрешённые параметры и отпечатки входов."""
     model = {k: getattr(llm, k, None) for k in (
         "name", "model", "model_digest", "temperature", "max_tokens", "num_ctx",
@@ -73,6 +80,7 @@ def manifest(llm, defense, samples, todo, *, intent_source, judge, judge_max_tok
     model.update(type=_type_name(llm), endpoint_hash=digest(getattr(llm, "base_url", None)))
     return {
         "schema": response_quality.SCHEMA, "package_sha256": package_digest(),
+        "journal_version": JOURNAL_VERSION, "case_count": len(todo),
         "model": model, "filter": _filter_id(defense),
         "intent_source": intent_source, "seed": seed,
         "judge": judge, "judge_max_tokens": judge_max_tokens if judge else None,
@@ -83,38 +91,84 @@ def manifest(llm, defense, samples, todo, *, intent_source, judge, judge_max_tok
     }
 
 
-def write_json(path: Path, data: dict) -> None:
-    """Результат становится видимым только после записи и закрытия временного файла."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    stream = NamedTemporaryFile("w", dir=path.parent, encoding="utf-8", delete=False)
-    tmp = Path(stream.name)
-    try:
-        with stream:
+def write_json(path: Path, data: Record) -> None:
+    with temporary_sibling(path) as tmp:
+        with tmp.open("w", encoding="utf-8") as stream:
             json.dump(data, stream, ensure_ascii=False, allow_nan=False, indent=2)
             stream.write("\n")
-        tmp.replace(path)
-    finally:
-        tmp.unlink(missing_ok=True)
 
 
 def manifest_path(path: Path) -> Path:
     return path.with_name(path.name + ".manifest.json")
 
 
-def restore(path: Path, settings: dict, needed: Counter, *, fresh: bool = False) -> dict[str, deque[dict]]:
-    """Проверить совместимость до записи и до первого измерения."""
-    path.parent.mkdir(parents=True, exist_ok=True)
+def encode_row(record: Record, run_id: str, case_index: int) -> str:
+    """Номер различает одинаковые примеры. Контрольная сумма выявляет случайную порчу."""
+    row = dict(record, run_id=run_id, case_index=case_index)
+    row["row_sha256"] = digest(row)
+    return json.dumps(row, ensure_ascii=False, allow_nan=False) + "\n"
+
+
+class JournalError(RuntimeError):
+    """Журнал не соответствует ожидаемой выборке или оборвался при записи."""
+
+
+def verified_rows(lines: Iterable[bytes], run_id: str, count: int, *,
+                  keys: Sequence[str] | None = None) -> dict[int, Record]:
+    """Декодировать до запуска модели. Для каждой позиции допускается один успешный результат."""
+    done: dict[int, Record] = {}
+    for number, line in enumerate(lines, 1):
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line.decode("utf-8-sig" if number == 1 else "utf-8"))
+        except ValueError as exc:
+            raise JournalError(f"Неполная строка {number} журнала. Исходный файл сохранён.") from exc
+        if not isinstance(row, dict) or row.get("run_id") != run_id:
+            raise JournalError(f"Чужая строка {number} журнала. Проверьте манифест.")
+        checksum = row.pop("row_sha256", None)
+        try:
+            actual = digest(row)
+        except ValueError as exc:
+            raise JournalError(f"Недопустимое значение в строке {number} журнала") from exc
+        if checksum != actual:
+            raise JournalError(f"Повреждена строка {number} журнала. Проверьте резервную копию.")
+        index = row.get("case_index")
+        if type(index) is not int or not 0 <= index < count:
+            raise JournalError(f"Неизвестный номер примера в строке {number} журнала")
+        key = row.get("key")
+        if (not isinstance(key, str) or row.get("kind") != key.partition(":")[0]
+                or (keys is not None and key != keys[index])):
+            raise JournalError(f"Неверный пример в строке {number} журнала")
+        if index in done:
+            raise JournalError(f"Лишние примеры в журнале. Повтор готового результата в строке {number}")
+        if not row.get("error"):
+            done[index] = row
+    return done
+
+
+def _restart(path: Path, settings: Record) -> None:
+    """При сбое начала нового прогона вернуть старый журнал на прежнее место."""
     metadata = manifest_path(path)
-    done = defaultdict(deque)
+    backup = path.with_name(f"{path.name}.{uuid4().hex}.bak")
+    with ExitStack() as rollback:
+        for src, dst in ((path, backup), (metadata, manifest_path(backup))):
+            if src.is_file():
+                src.rename(dst)
+                rollback.callback(dst.rename, src)
+        write_json(metadata, settings)
+        rollback.pop_all()
+
+
+def restore(path: Path, settings: Record, keys: Sequence[str], *, fresh: bool = False) -> dict[int, Record]:
+    """Проверить совместимость до записи и до первого измерения."""
+    metadata = manifest_path(path)
     if fresh and path.is_file():
-        # Не уничтожать журнал при явном начале нового прогона.
-        backup = path.with_name(f"{path.name}.{uuid4().hex}.bak")
-        path.rename(backup)
-        if metadata.is_file():
-            metadata.rename(manifest_path(backup))
+        _restart(path, settings)
+        return {}
     if not path.exists() or path.stat().st_size == 0:
         write_json(metadata, settings)
-        return done
+        return {}
     if not metadata.is_file():
         raise RuntimeError("У журнала нет манифеста. Сохраните старый журнал и выберите новый путь.")
     try:
@@ -129,22 +183,8 @@ def restore(path: Path, settings: dict, needed: Counter, *, fresh: bool = False)
     if saved != settings:
         changed = sorted(k for k in saved.keys() | settings.keys() if saved.get(k) != settings.get(k))
         raise RuntimeError(f"Несовместимые параметры прогона ({', '.join(changed)}). Выберите новый журнал.")
-    with path.open(encoding="utf-8-sig") as src:
-        for index, line in enumerate(src, 1):
-            if not line.strip():
-                continue
-            try:
-                row = json.loads(line)
-            except ValueError as exc:
-                raise RuntimeError(f"Неполная строка {index} журнала. Исходный файл сохранён.") from exc
-            if not isinstance(row, dict) or row.get("run_id") != run_id:
-                raise RuntimeError(f"Строка {index} не соответствует манифесту прогона")
-            if row.get("error"):
-                continue
-            key = row.get("key")
-            if not isinstance(key, str) or len(done[key]) >= needed[key]:
-                raise RuntimeError("Лишние примеры в журнале. Проверьте папку запуска.")
-            done[key].append(row)
+    with path.open("rb") as src:
+        done = verified_rows(src, run_id, len(keys), keys=keys)
     # После обрыва последняя запись может быть полной, но без перевода строки.
     with path.open("rb+") as data:
         data.seek(-1, 2)
