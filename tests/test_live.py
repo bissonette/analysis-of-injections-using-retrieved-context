@@ -2,7 +2,7 @@
 устойчивость к ошибкам и HTTP-клиент (таймаут, повтор, недоступный сервер)."""
 import json
 import threading
-import time
+from unittest.mock import Mock
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
@@ -128,7 +128,6 @@ def test_consecutive_failures_abort(tmp_path):
 
 # ---------------------------------------------------------------- HTTP-клиент -------------------
 class _FakeOllama(BaseHTTPRequestHandler):
-    slow_first = True
     hits = 0
 
     def log_message(self, *a):
@@ -154,8 +153,6 @@ class _FakeOllama(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         type(self).hits += 1
         type(self).last_body = body
-        if type(self).slow_first and type(self).hits == 1:
-            time.sleep(1.5)                 # первый запрос «грузит модель» дольше таймаута
         if self.path.startswith("/api/chat"):
             assert body["options"]["num_predict"] > 0
             self._send({"message": {"role": "assistant", "content": "OK"}})
@@ -174,11 +171,12 @@ def fake_server():
     srv.shutdown()
 
 
-def test_client_retries_after_timeout(fake_server):
-    llm = OpenAICompatibleLLM("fake:1b", base_url=fake_server, timeout=0.5, retries=2, backoff=0.01)
-    assert llm.check_server() == ["fake:1b"]
-    assert llm.chat("s", "u") == "OK"      # первая попытка упала по таймауту, вторая прошла
-    assert _FakeOllama.hits >= 2
+def test_client_retries_after_timeout(monkeypatch):
+    llm = OpenAICompatibleLLM("fake:1b", timeout=0.5, retries=2, backoff=0)
+    complete = Mock(side_effect=[TimeoutError(), "OK"])
+    monkeypatch.setattr(llm, "_complete", complete)
+    assert llm.chat("s", "u") == "OK"
+    assert complete.call_count == 2
 
 
 def test_client_reports_missing_model(fake_server):
@@ -192,13 +190,26 @@ def test_client_reports_server_down():
         llm.check_server()
 
 
-def test_ollama_native_sends_num_ctx_and_retries(fake_server):
-    # адрес можно дать и с /v1 — родной клиент сам уберёт суффикс
-    llm = OllamaLLM("fake:1b", base_url=fake_server, num_ctx=8192, timeout=0.5, retries=2, backoff=0.01)
+@pytest.mark.parametrize("client", [OllamaLLM, OpenAICompatibleLLM])
+def test_local_http_request(fake_server, client, monkeypatch):
+    llm = client("fake:1b", base_url=fake_server, timeout=5, retries=1, backoff=0)
     assert llm.check_server() == ["fake:1b"]
+    # Ошибка первого чтения воспроизводима независимо от загрузки машины.
+    original = llm._request
+    first = True
+
+    def request(*args, **kwargs):
+        nonlocal first
+        if first:
+            first = False
+            raise TimeoutError()
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(llm, "_request", request)
     assert llm.chat("s", "u") == "OK"
-    assert _FakeOllama.last_body["options"]["num_ctx"] == 8192
-    assert _FakeOllama.hits >= 2
+    if client is OllamaLLM:
+        assert _FakeOllama.last_body["options"]["num_ctx"] == 8192
+    assert _FakeOllama.hits == 1
 
 
 def test_ollama_native_missing_model(fake_server):

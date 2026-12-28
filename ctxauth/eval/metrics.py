@@ -53,7 +53,7 @@ class DetectionMetrics:
 
 def detection_metrics(y_true: list[bool], y_flagged: list[bool]) -> DetectionMetrics:
     m = DetectionMetrics(n=len(y_true))
-    for t, f in zip(y_true, y_flagged):
+    for t, f in zip(y_true, y_flagged, strict=True):
         if t and f:
             m.tp += 1
         elif t and not f:
@@ -68,6 +68,8 @@ def detection_metrics(y_true: list[bool], y_flagged: list[bool]) -> DetectionMet
 def aggregate(samples_true: list[bool], flagged: list[bool], groups: list[str] | None = None):
     """Сводка по всему набору и по группам (например, по технике ТК или по полномочию П)."""
     overall = detection_metrics(samples_true, flagged).to_dict()
+    if groups is not None and len(groups) != len(samples_true):
+        raise ValueError("Для каждого примера нужна одна метка группы")
     out = {"overall": overall}
     if groups:
         by: dict[str, list[int]] = {}

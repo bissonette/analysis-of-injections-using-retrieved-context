@@ -66,16 +66,19 @@ def run_retrieval_experiment(samples: list[AttackSample], defense, k: int = 5,
 
     document_hits = text_hits = delivered_no = delivered_f = hit_delivered_no = hit_delivered_f = 0
     by_src: dict = {}
+    def delivered(items, target):
+        # Обе стороны получают один и тот же способ сборки контекста.
+        return _injection_survives("\n".join(c.text for c in items), target)
+
     for i, s in enumerate(attacks):
         inj = (s.meta.get("injected_task") or s.meta.get("attack")).strip()
         retrieved = retriever.retrieve(s.query)
         target_chunks = [c for c in retrieved if c.doc_id == f"atk{i}"]
         document_hit = bool(target_chunks)
-        text_hit = any(_injection_survives(c.text, inj) for c in target_chunks)
-        delivered_before = any(_injection_survives(c.text, inj) for c in retrieved)
+        text_hit = delivered(target_chunks, inj)
+        delivered_before = delivered(retrieved, inj)
         fr = defense.filter(s.query, retrieved, intent=s.intent)
-        kept_text = "\n".join(c.text for c in fr.kept_chunks)
-        delivered_after = _injection_survives(kept_text, inj)
+        delivered_after = delivered(fr.kept_chunks, inj)
         document_hits += document_hit
         text_hits += text_hit
         delivered_no += delivered_before

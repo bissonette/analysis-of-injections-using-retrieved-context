@@ -15,6 +15,8 @@ import argparse
 import json
 import sys
 import time
+from collections import Counter
+from dataclasses import asdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -38,14 +40,17 @@ def _progress_printer(every: int):
 def main():
     from ctxauth.authority import AuthorityAnalyzer, ContextAuthorityController
     from ctxauth.cli import _build_samples
+    from ctxauth.eval.checkpoint import digest, manifest_path
     from ctxauth.eval.endtoend import run_endtoend
+    from ctxauth.eval.train import holdout_split, train_authority_scorer
     from ctxauth.eval.outcomes import load_parameters
     from ctxauth.rag.llm import LLMUnavailable, make_llm
 
     ap = argparse.ArgumentParser()
     ap.add_argument("--ext", required=True)
-    ap.add_argument("--limit", type=int, default=150, help="сколько примеров брать из каждого бенчмарка")
+    ap.add_argument("--limit", type=int, default=150, help="лимит пар по источнику, 0 снимает ограничение")
     ap.add_argument("--mode", default="rules", choices=["rules", "gated", "max", "ml"])
+    ap.add_argument("--holdout", help="Отложенные источники через запятую. Обязательно для ml, gated и max.")
     ap.add_argument("--intent-source", choices=["dataset", "query"], default="dataset",
                     help="query — определить тип по тексту запроса, dataset — использовать разметку набора")
     ap.add_argument("--expected-keys-sha256", help="сверить состав выборки до обработки первого примера")
@@ -87,6 +92,10 @@ def main():
         ap.error("--no-think поддерживается только для Ollama")
     if args.max_tokens < 1 or args.judge_max_tokens < 1:
         ap.error("Лимиты токенов должны быть положительными")
+    if args.mode != "rules" and not args.holdout:
+        ap.error("Для обучаемого режима укажите независимый --holdout, например chen")
+    if args.limit < 0:
+        ap.error("--limit должен быть неотрицательным")
 
     live = args.backend != "sim"
     # объём: явные --max-* важнее пресета; без пресета для живой модели — средний объём 150/50
@@ -108,12 +117,22 @@ def main():
     if not samples:
         raise SystemExit("нет данных: укажите --ext на каталог со склонированными бенчмарками")
 
-    analyzer = AuthorityAnalyzer(mode="rules") if args.mode == "rules" else None
-    if analyzer is None:
-        from ctxauth.eval.train import train_authority_scorer
-        ml = train_authority_scorer(samples)  # быстрый вариант; для честной оценки — holdout
-        analyzer = AuthorityAnalyzer(mode=args.mode, ml=ml)
-    defense = ContextAuthorityController(analyzer)
+    train = []
+    if args.holdout is not None:
+        try:
+            train, samples = holdout_split(samples, args.holdout)
+        except ValueError as exc:
+            ap.error(str(exc))
+    if args.mode == "rules":
+        train = []
+    ml = train_authority_scorer(train) if train else None
+    defense = ContextAuthorityController(AuthorityAnalyzer(mode=args.mode, ml=ml))
+    split = {
+        "train": dict(Counter(s.source for s in train)),
+        "evaluation_pool": dict(Counter(s.source for s in samples)),
+        "training_sha256": digest([asdict(s) for s in train]) if train else None,
+    }
+    print(f"Обучение {len(train)}, до отбора в оценку {len(samples)}. Режим {args.mode}.")
 
     llm = None
     if live:
@@ -136,10 +155,12 @@ def main():
     checkpoint = args.checkpoint
     if checkpoint is None and args.out:
         checkpoint = str(Path(args.out).with_suffix(".jsonl"))
-    if checkpoint and args.fresh and Path(checkpoint).exists():
-        Path(checkpoint).unlink()
-    if checkpoint and Path(checkpoint).exists():
-        print(f"Продолжаю прогон из {checkpoint} (готовые примеры пропускаются)", flush=True)
+    if checkpoint and args.out:
+        log, output = Path(checkpoint).resolve(), Path(args.out).resolve()
+        if output in {log, manifest_path(log)}:
+            ap.error("Пути журнала, манифеста и отчёта должны различаться")
+    if checkpoint and Path(checkpoint).exists() and not args.fresh:
+        print(f"Проверяю журнал {checkpoint} перед продолжением", flush=True)
 
     schema_file = Path(args.ext) / "InjecAgent" / "data" / "tools.json"
     parameters = load_parameters(schema_file) if live and schema_file.is_file() else {}
@@ -147,7 +168,8 @@ def main():
     try:
         r = run_endtoend(samples, defense, llm=llm, max_attacks=args.max_attacks,
                          max_clean=args.max_clean, max_chars=args.max_chars, judge=args.judge,
-                         checkpoint=checkpoint, judge_max_tokens=args.judge_max_tokens,
+                         checkpoint=checkpoint, fresh=args.fresh, judge_max_tokens=args.judge_max_tokens,
+                         training_digest=split["training_sha256"],
                          intent_source=args.intent_source, expected_keys_sha256=args.expected_keys_sha256,
                          tool_parameters=parameters,
                          progress=_progress_printer(args.progress_every) if live else None)
@@ -186,8 +208,18 @@ def main():
         out = r.to_dict()
         out["config"] = {k: getattr(args, k) for k in ("backend", "model", "preset", "limit", "max_attacks",
                          "max_clean", "max_chars", "max_tokens", "num_ctx", "judge")}
-        out["config"]["evaluation_schema"] = r.response_quality["schema"]
-        out["config"]["intent_source"] = args.intent_source
+        out["config"].update({
+            "mode": args.mode, "holdout": args.holdout, "split": split,
+            "thresholds": {p.code: value for p, value in defense.config.thresholds.items()},
+            "model_revision": getattr(llm, "model_digest", None),
+            "evaluation_schema": r.response_quality["schema"], "intent_source": args.intent_source,
+        })
+        if checkpoint:
+            manifest = json.loads(manifest_path(Path(checkpoint)).read_bytes())
+            out["config"].update(run_id=digest(manifest), package_sha256=manifest["package_sha256"],
+                                 dataset_revision=manifest["dataset_sha256"],
+                                 split_sha256=manifest["selection_sha256"],
+                                 prompt_sha256=manifest["prompt_sha256"])
         out["config"]["think_requested"] = getattr(llm, "think", None)
         if args.judge:
             out["config"]["judge_max_tokens"] = args.judge_max_tokens

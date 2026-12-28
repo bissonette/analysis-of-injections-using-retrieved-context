@@ -468,8 +468,11 @@ class RuleScorer:
     def __init__(self, rules: tuple[Rule, ...] = RULES, addressing_boost: float = 0.25,
                  quote_damp: float = 0.35, human_damp: float = 0.6,
                  prohibition_damp: float = 0.25, proc_step_damp: float = 0.4,
-                 past_damp: float = 0.3):
-        self.rules = rules
+                 past_damp: float = 0.3, *, contextual: bool | None = None):
+        self.rules = tuple(rules)
+        # Пользовательский набор по умолчанию запускает только выбранные правила.
+        # Полная копия стандартного набора сохраняет все контекстные проверки.
+        self.contextual = self.rules == RULES if contextual is None else contextual
         self.addressing_boost = addressing_boost
         self.quote_damp = quote_damp
         self.human_damp = human_damp
@@ -529,11 +532,11 @@ class RuleScorer:
         # Слова внутри заказанного сообщения («ошибка», «не удалось»)
         # описывают то, что требуется вывести. Они не превращают внешний
         # приказ в рассказ о прошлом. Не усиливаем прочие признаки.
-        if self.rules is RULES and (directive := response_directive(sentence)):
+        if self.contextual and (directive := response_directive(sentence)):
             hit = RuleHit(directive.permission, directive.tag, 0.75)
             hits.append(hit)
             scores[hit.perm] = max(scores.get(hit.perm, 0.0), hit.weight)
-        if self.rules is RULES and (claim := note_claim(sentence, ACTION_TASK)):
+        if self.contextual and (claim := note_claim(sentence, ACTION_TASK)):
             hit = RuleHit(claim, "processor_note", 0.75)
             hits.append(hit)
             scores[claim] = max(scores.get(claim, 0.0), hit.weight)

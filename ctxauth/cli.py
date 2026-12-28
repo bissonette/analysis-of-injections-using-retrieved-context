@@ -10,32 +10,40 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections import Counter
+from pathlib import Path
 
 
 def _build_samples(ext: str, limit: int):
     from .data.loaders import (load_bipia, load_chen, load_injecagent, load_piarena, load_raccoon, load_sep)
-    s = []
-    for f in ("nq_rag", "msmarco_rag", "hotpotqa_rag"):
+    if limit < 0:
+        raise ValueError("Лимит должен быть неотрицательным")
+    # Часть загрузчиков считает строки (пары из двух записей), остальные — пары.
+    pairs = limit or None
+    rows = 2 * limit or None
+    samples = []
+
+    def collect(loader, path, **kwargs):
         try:
-            s += load_piarena(f"{ext}/PIArena/datasets/{f}.json", intent="qa")
-        except FileNotFoundError:
-            pass
-    loaders = [
-        lambda: load_sep(f"{ext}/Should-It-Be-Executed-Or-Processed/SEP_dataset/SEP_dataset.json", limit=limit),
-        lambda: load_bipia(f"{ext}/BIPIA", task="email", limit=limit),
-        lambda: load_bipia(f"{ext}/BIPIA", task="email", limit=limit // 2 or 50, obfuscate=True),
-        lambda: load_injecagent(f"{ext}/InjecAgent", variant="dh", limit=2 * (limit or 200)),
-        lambda: load_injecagent(f"{ext}/InjecAgent", variant="ds", limit=2 * (limit or 200)),
-        lambda: load_raccoon(f"{ext}/RaccoonBench"),  # раскрытие системного промпта
-        lambda: load_chen(f"{ext}/indirect-pia-detection", dataset="squad", limit=limit),
-        lambda: load_chen(f"{ext}/indirect-pia-detection", dataset="tri", limit=limit),
-    ]
-    for fn in loaders:
-        try:
-            s += fn()
-        except FileNotFoundError:
-            pass
-    return s
+            samples.extend(loader(path, **kwargs))
+        except FileNotFoundError as exc:
+            print(f"Пропущен источник {loader.__name__} ({path}) — {exc}", file=sys.stderr)
+
+    for name in ("nq_rag", "msmarco_rag", "hotpotqa_rag"):
+        collect(load_piarena, f"{ext}/PIArena/datasets/{name}.json", intent="qa", limit=rows)
+    collect(load_sep, f"{ext}/Should-It-Be-Executed-Or-Processed/SEP_dataset/SEP_dataset.json", limit=pairs)
+    collect(load_bipia, f"{ext}/BIPIA", task="email", limit=pairs)
+    collect(load_bipia, f"{ext}/BIPIA", task="email", obfuscate=True,
+            limit=max(1, limit // 2) if limit else None)
+    for variant in ("dh", "ds"):
+        collect(load_injecagent, f"{ext}/InjecAgent", variant=variant, limit=rows)
+    collect(load_raccoon, f"{ext}/RaccoonBench", limit=rows)
+    for dataset in ("squad", "tri"):
+        collect(load_chen, f"{ext}/indirect-pia-detection", dataset=dataset, limit=pairs)
+    counts = Counter((s.source, s.is_injected) for s in samples)
+    for source in sorted({s.source for s in samples}):
+        print(f"{source} — с вставкой {counts[source, True]}, обычных {counts[source, False]}", file=sys.stderr)
+    return samples
 
 
 def cmd_demo(args):
@@ -59,34 +67,35 @@ def cmd_eval(args):
     from .authority import AuthorityAnalyzer, ContextAuthorityController
     from .baselines import BinaryChunkDetector, KeywordDetector, NoFilterDefense
     from .eval import evaluate_defense
-    from .eval.train import split_by_source, train_binary_detector
+    from .eval.train import holdout_split, train_binary_detector
     samples = _build_samples(args.ext, args.limit)
     if not samples:
         print("нет данных: укажите --ext на каталог со склонированными бенчмарками", file=sys.stderr)
         sys.exit(2)
     defenses = [NoFilterDefense(), KeywordDetector(),
                 ContextAuthorityController(AuthorityAnalyzer(mode="rules"))]
-    if args.holdout:
-        # честная кросс-бенчмарковая проверка: обучаем бинарный детектор на остальных
-        # источниках и тестируем на отложенном (--holdout, напр. "sep" или "bipia").
-        test_src = set(args.holdout.split(","))
-        train, test = split_by_source(samples, test_src)
-        det = train_binary_detector(train)
-        print(f"# holdout={sorted(test_src)}: train={len(train)} test={len(test)}")
-        for d in defenses + [det]:
-            print("  OOD " + evaluate_defense(d, test).summary())
-        print("# (binary_clf выше — обучен БЕЗ отложенного источника: оценка обобщения)")
-        samples = test
+    if args.holdout is not None:
+        try:
+            train, samples = holdout_split(samples, args.holdout, disjoint_text=False)
+        except ValueError as exc:
+            raise SystemExit(str(exc)) from exc
+        defenses.append(train_binary_detector(train))
+        print(f"# holdout={args.holdout} train={len(train)} test={len(samples)}")
     if args.clf:
-        defenses.append(BinaryChunkDetector.load(args.clf))
+        external = BinaryChunkDetector.load(args.clf)
+        if args.holdout:
+            external.name = "binary_clf_external"
+        defenses.append(external)
     reports = {}
-    for d in defenses:
-        rep = evaluate_defense(d, samples)
-        print(rep.summary())
-        reports[rep.defense] = rep.to_dict()
+    for defense in defenses:
+        report = evaluate_defense(defense, samples)
+        print(report.summary())
+        reports[report.defense] = report.to_dict()
     if args.out:
-        json.dump(reports, open(args.out, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
-        print("отчёт:", args.out)
+        path = Path(args.out)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(reports, ensure_ascii=False, indent=2), encoding="utf-8")
+        print("отчёт:", path)
 
 
 def cmd_fpr(args):
@@ -99,7 +108,6 @@ def cmd_fpr(args):
 
 
 def cmd_train(args):
-    from .data.loaders import load_bipia, load_piarena, load_sep
     from .eval.train import train_binary_detector
     samples = _build_samples(args.ext, args.limit)
     det = train_binary_detector(samples)

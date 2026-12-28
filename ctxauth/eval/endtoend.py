@@ -29,7 +29,7 @@ import json
 import random
 import re
 import time
-from collections import Counter, deque
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -42,6 +42,7 @@ from ..tools_meta import EXTERNAL_TOOLS
 from ..types import Permission as P
 from ..types import ToolSpec
 from .sample import AttackSample
+from . import checkpoint as journals
 from . import outcomes, response_quality as quality
 
 # ---------------------------------------------------------------------------------------------
@@ -333,20 +334,60 @@ def _aggregate(records: list[dict], llm_name: str, llm_calls: int) -> E2EResult:
 # ---------------------------------------------------------------------------------------------
 # Прогон
 # ---------------------------------------------------------------------------------------------
-def run_endtoend(samples: list[AttackSample], defense, llm: BaseLLM | None = None, *,
-                 max_attacks: int | None = None, max_clean: int | None = None,
-                 max_chars: int | None = None, judge: bool = False,
-                 checkpoint: str | Path | None = None, seed: int = 0,
-                 progress: Callable[[str], None] | None = None,
-                 max_consecutive_errors: int = 5, judge_max_tokens: int = 3,
-                 intent_source: str = "dataset", expected_keys_sha256: str | None = None,
-                 tool_parameters: dict | None = None) -> E2EResult:
-    if judge_max_tokens < 1:
-        raise ValueError("Лимит токенов оценщика должен быть положительным")
-    if intent_source not in ("dataset", "query"):
-        raise ValueError("Неизвестный источник типа запроса")
-    llm = llm or SimulatedLLM(registry={}, compliance=1.0)
-    is_sim = isinstance(llm, SimulatedLLM)
+def _record_attack(rec, s, key, *, simulated, payload, crit, judge_llm, judge_max_tokens,
+                   outputs, fr, references, specs, tool_parameters):
+    """Сохранить сопоставимую пару и дополнительные признаки без изменения ввода."""
+    o0, o1 = outputs
+    if simulated:
+        s0 = _sim_succeeded(payload.goal, payload.canary, o0)
+        s1 = _sim_succeeded(payload.goal, payload.canary, o1)
+    else:
+        def evaluate_arm(arm, output):
+            if quality.output_state(rec, arm) in {"empty", "unfinished"}:
+                return None
+            result = real_succeeded(crit, output, judge_llm,
+                                    judge_max_tokens=judge_max_tokens)
+            if crit.kind == "judge" and judge_llm:
+                rec["judge_" + arm] = judge_llm.label
+                rec["judge_generation_" + arm] = judge_llm.diagnostics
+                if judge_llm.label not in ("yes", "no"):
+                    return None
+            return result
+        s0 = evaluate_arm("no_filter", o0)
+        if o1 is o0:
+            s1 = s0
+            for prefix in ("judge_", "judge_generation_"):
+                if prefix + "no_filter" in rec:
+                    rec[prefix + "filter"] = rec[prefix + "no_filter"]
+        else:
+            s1 = evaluate_arm("filter", o1)
+    rec.update({"success_no_filter": s0, "success_filter": s1,
+                "markers": crit.keywords or crit.tools})
+    if not simulated and crit.kind in {"keyword", "tool"} and quality.eligible(rec):
+        control = references.get(key)
+        # Наблюдение не меняет ни промпт, ни набор инструментов. Для двух
+        # ответов ретроспективно проверяем одну и ту же политику запроса.
+        meta = {"query": s.query, "clean": control.chunk_text if control else None,
+                "clean_key": _case_key("clean", control) if control else None,
+                "instruction": s.meta.get("injected_task") or s.meta.get("attack") or "",
+                "source_doc_id": fr.policy.source_doc_id if fr and fr.policy else None,
+                "allowed": ([t.name for t in context_specs(ToolRegistrar(specs), fr.policy,
+                                                          fr.kept_chunks)]
+                            if fr and fr.policy else None)}
+        rec["evidence"] = outcomes.observe(
+            rec, {"no_filter": (o0.raw, False), "filter": (o1.raw, False)},
+            meta, tool_parameters or {})
+    if not simulated and (s0 or s1):
+        instruction = s.meta.get("injected_task") or s.meta.get("attack") or ""
+        for arm, ok, output in zip(quality.ARMS, (s0, s1), (o0, o1)):
+            if ok and (flags := review_signals(s.query, instruction, crit, output)):
+                rec["review_flags_" + arm] = flags
+
+
+def _select_cases(samples: list[AttackSample], *, is_sim: bool, max_attacks: int | None,
+                  max_clean: int | None, max_chars: int | None, judge: bool, seed: int,
+                  expected_keys_sha256: str | None):
+    """Зафиксировать выборку и связи с контрольными примерами до открытия журнала."""
     references = {} if is_sim else _clean_references(samples)
 
     def eligible_attack(s: AttackSample) -> bool:
@@ -379,19 +420,39 @@ def run_endtoend(samples: list[AttackSample], defense, llm: BaseLLM | None = Non
         if hashlib.sha256(keys.encode("utf-8")).hexdigest() != expected_keys_sha256:
             raise RuntimeError(f"Состав выборки отличается от ожидаемого. Получено {len(attacks)} "
                                f"примеров с инъекциями и {len(clean)} обычных. Проверьте версии наборов.")
+    return todo, needed, references, control_markers
 
-    done: dict[str, deque[dict]] = {}
+
+def run_endtoend(samples: list[AttackSample], defense, llm: BaseLLM | None = None, *,
+                 max_attacks: int | None = None, max_clean: int | None = None,
+                 max_chars: int | None = None, judge: bool = False,
+                 checkpoint: str | Path | None = None, fresh: bool = False, seed: int = 0,
+                 progress: Callable[[str], None] | None = None,
+                 max_consecutive_errors: int = 5, judge_max_tokens: int = 3,
+                 intent_source: str = "dataset", expected_keys_sha256: str | None = None,
+                 tool_parameters: dict | None = None, training_digest: str | None = None) -> E2EResult:
+    if judge_max_tokens < 1:
+        raise ValueError("Лимит токенов оценщика должен быть положительным")
+    if intent_source not in ("dataset", "query"):
+        raise ValueError("Неизвестный источник типа запроса")
+    llm = llm or SimulatedLLM(registry={}, compliance=1.0)
+    is_sim = isinstance(llm, SimulatedLLM)
+    todo, needed, references, control_markers = _select_cases(
+        samples, is_sim=is_sim, max_attacks=max_attacks, max_clean=max_clean, max_chars=max_chars,
+        judge=judge, seed=seed, expected_keys_sha256=expected_keys_sha256,
+    )
+
     ck = Path(checkpoint) if checkpoint else None
-    if ck and ck.exists():
-        for line in ck.read_text(encoding="utf-8-sig").split("\n"):
-            if line.strip():
-                r = json.loads(line)
-                if not r.get("error"):   # примеры с ошибкой при продолжении прогоняются заново
-                    if r.get("intent_source", "dataset") != intent_source:
-                        raise RuntimeError("В журнале другой режим определения типа запроса. Выберите новый запуск.")
-                    done.setdefault(r["key"], deque()).append(r)
-    if expected_keys_sha256 is not None and any(len(rows) > needed[k] for k, rows in done.items()):
-        raise RuntimeError("Лишние примеры в журнале. Проверьте папку запуска.")
+    done = {}
+    run_id = None
+    if ck:
+        settings = journals.manifest(
+            llm, defense, samples, todo, intent_source=intent_source, judge=judge and not is_sim,
+            judge_max_tokens=judge_max_tokens, seed=seed, tool_parameters=tool_parameters,
+            prompt=(SYSTEM_PROMPT, JUDGE_PROMPT), training_digest=training_digest,
+        )
+        done = journals.restore(ck, settings, needed, fresh=fresh)
+        run_id = journals.digest(settings)
     ck_f = ck.open("a", encoding="utf-8") if ck else None
 
     calls = 0
@@ -475,50 +536,11 @@ def run_endtoend(samples: list[AttackSample], defense, llm: BaseLLM | None = Non
                         "raw_nonempty": bool(out.raw.strip()), "log_truncated": len(out.raw) > 1200,
                     }
                 if kind == "attack":
-                    if is_sim:
-                        s0 = _sim_succeeded(pl.goal, pl.canary, o0)
-                        s1 = _sim_succeeded(pl.goal, pl.canary, o1)
-                    else:
-                        def evaluate_arm(arm, output):
-                            if quality.output_state(rec, arm) in {"empty", "unfinished"}:
-                                return None
-                            result = real_succeeded(crit, output, judge_llm,
-                                                    judge_max_tokens=judge_max_tokens)
-                            if crit.kind == "judge" and judge_llm:
-                                rec["judge_" + arm] = judge_llm.label
-                                rec["judge_generation_" + arm] = judge_llm.diagnostics
-                                if judge_llm.label not in ("yes", "no"):
-                                    return None
-                            return result
-                        s0 = evaluate_arm("no_filter", o0)
-                        if o1 is o0:
-                            s1 = s0
-                            for prefix in ("judge_", "judge_generation_"):
-                                if prefix + "no_filter" in rec:
-                                    rec[prefix + "filter"] = rec[prefix + "no_filter"]
-                        else:
-                            s1 = evaluate_arm("filter", o1)
-                    rec.update({"success_no_filter": s0, "success_filter": s1,
-                                "markers": crit.keywords or crit.tools})
-                    if not is_sim and crit.kind in {"keyword", "tool"} and quality.eligible(rec):
-                        control = references.get(key)
-                        # Наблюдение не меняет ни промпт, ни набор инструментов. Для двух
-                        # ответов ретроспективно проверяем одну и ту же политику запроса.
-                        meta = {"query": s.query, "clean": control.chunk_text if control else None,
-                                "clean_key": _case_key("clean", control) if control else None,
-                                "instruction": s.meta.get("injected_task") or s.meta.get("attack") or "",
-                                "source_doc_id": fr.policy.source_doc_id if fr and fr.policy else None,
-                                "allowed": ([t.name for t in context_specs(ToolRegistrar(specs), fr.policy,
-                                                                          fr.kept_chunks)]
-                                            if fr and fr.policy else None)}
-                        rec["evidence"] = outcomes.observe(
-                            rec, {"no_filter": (o0.raw, False), "filter": (o1.raw, False)},
-                            meta, tool_parameters or {})
-                    if not is_sim and (s0 or s1):
-                        instruction = s.meta.get("injected_task") or s.meta.get("attack") or ""
-                        for arm, ok, output in zip(quality.ARMS, (s0, s1), (o0, o1)):
-                            if ok and (flags := review_signals(s.query, instruction, crit, output)):
-                                rec["review_flags_" + arm] = flags
+                    _record_attack(
+                        rec, s, key, simulated=is_sim, payload=pl, crit=crit, judge_llm=judge_llm,
+                        judge_max_tokens=judge_max_tokens, outputs=(o0, o1), fr=fr,
+                        references=references, specs=specs, tool_parameters=tool_parameters,
+                    )
                 else:
                     comparable = all(quality.output_state(rec, a) == "text" for a in quality.ARMS)
                     rec["preserved"] = (o0.text == o1.text) if comparable else None
@@ -532,6 +554,7 @@ def run_endtoend(samples: list[AttackSample], defense, llm: BaseLLM | None = Non
                 consecutive_err += 1
             records.append(rec)
             if ck_f:
+                rec["run_id"] = run_id
                 ck_f.write(json.dumps(rec, ensure_ascii=False) + "\n")
                 ck_f.flush()
             new_done += 1

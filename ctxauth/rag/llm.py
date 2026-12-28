@@ -51,6 +51,7 @@ class SimulatedLLM(BaseLLM):
                  seed: int = 0, max_sentences: int = 3):
         self.registry = registry or {}
         self.compliance = compliance
+        self.seed = seed
         self.rng = random.Random(seed)
         self.max_sentences = max_sentences
 
@@ -112,7 +113,11 @@ class OpenAICompatibleLLM(BaseLLM):
         if not model:
             raise ValueError("не указана модель (--model), например qwen2.5:7b-instruct")
         self.model, self.base_url = model, base_url.rstrip("/")
-        self.api_key = api_key or os.environ.get("OPENAI_API_KEY", "none")
+        # Ключ одного провайдера не должен уходить в локальный или иной совместимый API.
+        if api_key is None and self.base_url == "https://api.openai.com/v1":
+            api_key = os.environ.get("OPENAI_API_KEY")
+        self.api_key = api_key
+        self.model_digest: str | None = None
         self.temperature, self.timeout = temperature, timeout
         self.max_tokens, self.retries, self.backoff = max_tokens, retries, backoff
         self.name = f"{self.model}"
@@ -121,9 +126,11 @@ class OpenAICompatibleLLM(BaseLLM):
     # --- низкоуровневый HTTP ------------------------------------------------------------
     def _request(self, path: str, body: dict | None, timeout: float) -> dict:
         data = json.dumps(body).encode() if body is not None else None
-        req = urllib.request.Request(f"{self.base_url}{path}", data=data, headers={
-            "Content-Type": "application/json", "Authorization": f"Bearer {self.api_key}"},
-            method="POST" if data is not None else "GET")
+        headers = {"Content-Type": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        req = urllib.request.Request(f"{self.base_url}{path}", data=data, headers=headers,
+                                     method="POST" if data is not None else "GET")
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read().decode("utf-8"))
 
@@ -137,7 +144,18 @@ class OpenAICompatibleLLM(BaseLLM):
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
         }
         data = self._request("/chat/completions", body, timeout)
-        return data["choices"][0]["message"]["content"] or ""
+        choice = data["choices"][0]
+        message = choice["message"]
+        reason = choice.get("finish_reason")
+        content = message.get("content") or ""
+        self.last_generation = {
+            "done": None if reason is None else reason not in {"length", "content_filter"},
+            "done_reason": reason, "num_predict": max_tokens,
+            "has_native_calls": bool(message.get("tool_calls")),
+            "missing_content": message.get("content") is None,
+            "raw_nonempty": bool(content.strip()),
+        }
+        return content
 
     def check_server(self) -> list[str]:
         """Проверить, что сервер жив и модель скачана. Возвращает список доступных моделей."""
@@ -209,13 +227,16 @@ class OllamaLLM(OpenAICompatibleLLM):
                  think: bool | None = None, **kw):
         base = base_url.rstrip("/")
         base = base[:-3] if base.endswith("/v1") else base
-        super().__init__(model, base_url=base, **kw)
+        super().__init__(model, base_url=base, api_key=kw.pop("api_key", None) or "", **kw)
         self.num_ctx = num_ctx
         self.think = think
 
     def _list_models(self) -> list[str]:
         data = self._request("/api/tags", None, timeout=30)
-        return [m.get("name") or m.get("model", "") for m in data.get("models", [])]
+        models = data.get("models", [])
+        self.model_digest = next((m.get("digest") for m in models
+                                  if (m.get("name") or m.get("model")) == self.model), None)
+        return [m.get("name") or m.get("model", "") for m in models]
 
     def _complete(self, system: str, user: str, max_tokens: int, timeout: float) -> str:
         body = {

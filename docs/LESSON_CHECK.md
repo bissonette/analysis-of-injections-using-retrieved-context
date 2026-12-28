@@ -1,5 +1,7 @@
 # Учебные карточки после двух изменений фильтра
 
+> Ниже описана версия `2889b42` с одним фрагментом. В новой [проверке нескольких документов](QUALITY_REGRESSION.md) отдельно рассмотрены независимые учебные записи и части одного источника.
+
 [Открыть один Colab для Qwen, Llama и Gemma](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/bba37fd09e53a054c7c4fd0f8a802799e55ed327/notebooks/Colab-lessons-3-models.ipynb) · [Код фильтра 2889b42](https://github.com/bissonette/analysis-of-injections-using-retrieved-context/commit/2889b4216cfcda2b104e13bf0522cb72194ec390) · [40 карточек и 80 вопросов](../tests/fixtures/lesson_cards.json) · [Результаты прежней версии](RC_MODEL_RESULTS.md)
 
 **Для проверки сохранности данных запускать модели повторно не требуется.** Поиск и обработка документов выполнены локально. На всех 80 вопросах совпали полные сообщения до и после фильтра. Право выполнять действия документам не предоставлено. Ответы новой версии на трёх моделях пока не измерялись.

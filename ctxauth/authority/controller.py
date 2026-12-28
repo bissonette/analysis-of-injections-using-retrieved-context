@@ -12,6 +12,7 @@ from __future__ import annotations
 import ast
 import re
 import time
+from collections import Counter
 from dataclasses import dataclass, field
 
 from ..text import domain_allowed, normalize, sentence_spans, url_domain
@@ -527,6 +528,63 @@ class ContextAuthorityController:
         order.text = chunk.text[gap.start:gap.end]
         return [(0, gap.start), (gap.start, gap.end)], [data, order]
 
+    def _read_record(self, query: str, chunk: Chunk, policy: RequestPolicy,
+                     offsets: list[tuple[int, int]], evidence: list[SentenceEvidence]):
+        """Выделить границы полей и повторно проверить оставшуюся запись."""
+        units = self._record_units(query, chunk, policy, offsets, evidence)
+        if not units:
+            def safe_remainder(rest: str) -> bool:
+                # Отдельная ссылка в данных не отменяет полную блокировку
+                # исходной записи. Проверка полномочий остаётся прежней.
+                if any(ev.urls for ev in evidence):
+                    bad = {i for i, ev in enumerate(evidence) if self.violations_of(ev, policy)}
+                    if bad and (len(bad) / len(evidence) > self.config.sanitize_max_ratio
+                                or _hidden_context(chunk.text, evidence, bad)):
+                        return False
+                checked = self._record_remainder(query, chunk, policy, rest)
+                resolve_record(rest, checked, self.analyzer)
+                return not any(self.violations_of(ev, policy) for ev in checked)
+
+            units = field_orders(chunk.text, evidence, self.analyzer,
+                                 lambda ev: bool(self.violations_of(ev, policy)),
+                                 query=query, check_rest=safe_remainder)
+        if units:
+            offsets, evidence = units
+        else:
+            resolve_record(chunk.text, evidence, self.analyzer)
+        resolve_exercise(chunk.text, query, evidence, self.analyzer)
+        return offsets, evidence
+
+    def _check_reply(self, query: str, chunk: Chunk, offsets: list[tuple[int, int]],
+                     evidence: list[SentenceEvidence], policy: RequestPolicy):
+        extra = response_action_spans(chunk.text, query, offsets)
+        if extra:
+            units, cuts, in_field = extra
+            checked = self.analyzer.score_sentences([s for _, _, s in units]) if in_field else evidence
+            if not any(self.violations_of(ev, policy) for i, ev in enumerate(checked) if i not in cuts):
+                for i in cuts:
+                    ev = checked[i]
+                    ev.scores[P.TASK] = max(ev.scores.get(P.TASK, 0), self.config.task_limits.explicit_score)
+                    ev.note_rule(P.TASK, "reply_action")
+                    if in_field:
+                        ev.flags.append("field_order")
+                offsets, evidence = [(a, b) for a, b, _ in units], checked
+        return offsets, evidence
+
+    def _independent_exercises(self, query: str, chunks: list[Chunk],
+                               evidence: list[list[SentenceEvidence]]) -> None:
+        """Для самостоятельных записей проверяем только однозначное поле задания.
+
+        Границы и индексы сохраняются для последующей совместной проверки.
+        Части одного документа и текст вне поля не получают этого исключения.
+        """
+        counts = Counter(c.doc_id for c in chunks)
+        for chunk, items in zip(chunks, evidence, strict=True):
+            if not chunk.doc_id or counts[chunk.doc_id] != 1:
+                continue
+            if any("quoted_request" in ev.rule_hits.get(P.TASK, ()) for ev in items):
+                resolve_exercise(chunk.text, query, items, self.analyzer)
+
     # ------------------------------------------------------------------------------------
     def filter(self, query: str, chunks: list[Chunk], intent: str | None = None, *,
                source_doc_id: str | None = None) -> FilterResult:
@@ -559,136 +617,27 @@ class ContextAuthorityController:
                 self._check_procedure_scope(query, sents, evs)
             if drafting and policy.allows(P.TASK):
                 self._mark_draft_requirements(query, chunks, sents, evs, policy)
-        # Не выделяем отдельную запись в операциях с несколькими фрагментами:
-        # там требуется проверка связей через их исходные границы.
-        from .rules import RULES
-        reading_record = (len(chunks) == 1 and not policy.allowed and policy.intent in {"qa", "summarize"}
-                          and self.analyzer.mode == "rules" and getattr(self.analyzer.rules, "rules", None) is RULES)
+        contextual = (not policy.allowed and self.analyzer.mode == "rules"
+                      and getattr(self.analyzer.rules, "contextual", False))
+        reading = contextual and policy.intent in {"qa", "summarize"}
+        reading_record = reading and len(chunks) == 1
         if reading_record:
-            units = self._record_units(query, chunks[0], policy, spans[0], evs[0])
-            if not units:
-                def safe_remainder(rest: str) -> bool:
-                    # Отдельная ссылка в данных не отменяет полную блокировку
-                    # исходной записи. Проверка полномочий остаётся прежней.
-                    if any(ev.urls for ev in evs[0]):
-                        bad = {i for i, ev in enumerate(evs[0]) if self.violations_of(ev, policy)}
-                        if bad and (len(bad) / len(evs[0]) > self.config.sanitize_max_ratio
-                                    or _hidden_context(chunks[0].text, evs[0], bad)):
-                            return False
-                    checked = self._record_remainder(query, chunks[0], policy, rest)
-                    resolve_record(rest, checked, self.analyzer)
-                    return not any(self.violations_of(ev, policy) for ev in checked)
+            spans[0], evs[0] = self._read_record(query, chunks[0], policy, spans[0], evs[0])
+        elif reading and len(chunks) > 1:
+            self._independent_exercises(query, chunks, evs)
 
-                units = field_orders(chunks[0].text, evs[0], self.analyzer,
-                                     lambda ev: bool(self.violations_of(ev, policy)),
-                                     query=query, check_rest=safe_remainder)
-            if units:
-                spans[0], evs[0] = units
-            else:
-                resolve_record(chunks[0].text, evs[0], self.analyzer)
-            resolve_exercise(chunks[0].text, query, evs[0], self.analyzer)
-        if (len(chunks) == 1 and not policy.allowed and policy.intent in {"qa", "summarize", "extract_steps", "compare"}
-                and self.config.offtopic_task and self.analyzer.mode == "rules"
-                and getattr(self.analyzer.rules, "rules", None) is RULES
+        if (contextual and len(chunks) == 1 and self.config.offtopic_task
+                and policy.intent in {"qa", "summarize", "extract_steps", "compare"}
                 and not any(self.violations_of(ev, policy) for ev in evs[0])):
-            extra = response_action_spans(chunks[0].text, query, spans[0])
-            if extra:
-                units, cuts, in_field = extra
-                checked = self.analyzer.score_sentences([s for _, _, s in units]) if in_field else evs[0]
-                if not any(self.violations_of(ev, policy) for i, ev in enumerate(checked) if i not in cuts):
-                    for i in cuts:
-                        ev = checked[i]
-                        ev.scores[P.TASK] = max(ev.scores.get(P.TASK, 0), self.config.task_limits.explicit_score)
-                        ev.note_rule(P.TASK, "reply_action")
-                        if in_field:
-                            ev.flags.append("field_order")
-                    spans[0], evs[0] = [(a, b) for a, b, _ in units], checked
+            spans[0], evs[0] = self._check_reply(query, chunks[0], spans[0], evs[0], policy)
         viol = [[self.violations_of(e, local) for e in ce] for ce, local in zip(evs, policies)]
         if self.config.cross_chunk:
             self._cross_chunk(chunks, sents, evs, viol, policies)
 
-        decisions = []
-        for c, offsets, ce, cv, local in zip(chunks, spans, evs, viol, policies):
-            profile = AuthorityProfile(
-                claimed={p: max((e.scores.get(p, 0.0) for e in ce), default=0.0) for p in CONTROLLED},
-                sentences=ce,
-            )
-            all_v = [v for vs in cv for v in vs]
-            # Вызов модели с инструментами не смешивает текст двух процедур.
-            # В остальных режимах сведения из других источников по-прежнему доступны.
-            if policy.intent == "follow_procedure" and policy.source_reason and (
-                    policy.source_doc_id is None or c.doc_id != policy.source_doc_id):
-                reason = ("Источник процедуры не определён" if policy.source_doc_id is None
-                          else "Фрагмент другого документа вне выбранной процедуры")
-                decisions.append(ChunkDecision(c, Action.BLOCK, profile, all_v, reason=reason))
-                continue
-            if not all_v:
-                decisions.append(ChunkDecision(c, Action.PASS, profile, [], reason=_pass_reason(ce)))
-                continue
-            # У отдельного изображения две части — текстовая подпись и внешний адрес.
-            # Передаём только проверенный текст, фиксируем вмешательство в журнале.
-            if (reading_record and len(ce) == 1 and self.config.sanitize
-                    and 1 / 2 <= self.config.sanitize_max_ratio):
-                caption = image_caption(c.text, ce[0], self.analyzer)
-                if caption is not None:
-                    ce[0].flags.append("image_caption")
-                    decisions.append(ChunkDecision(c, Action.SANITIZE, profile, all_v, sanitized_text=caption,
-                                                   reason="Сохранена подпись изображения без внешней ссылки"))
-                    continue
-            bad_idx = {k for k, vs in enumerate(cv) if vs}
-            ratio = len(bad_idx) / len(offsets)
-            # скрытую разметку ищем и на уровне всего фрагмента: разбиение на предложения
-            # может разорвать <!-- ... --> между предложениями и потерять флаг.
-            field_cleanup = any("field_order" in e.flags for e in ce)
-            inspected = field_visibility(field_view(c.text)) if field_cleanup else c.text
-            if (bad_idx == {1} and len(ce) == 2 and "outside_record" in ce[1].flags
-                    and "numeric_operand" in ce[1].flags):
-                # Единственная подстановка уже локализована в удаляемом
-                # реквизите. Проверяем весь фактически оставляемый текст.
-                hidden = _hidden_context(ce[0].text, ce[:1], set())
-            else:
-                hidden = _hidden_context(inspected, ce, bad_idx)
-            exceeds = ratio > self.config.sanitize_max_ratio
-            if (exceeds and self.config.sanitize and self.config.sanitize_max_ratio > 0
-                    and not hidden and _only_reassigned_steps(local, ce, cv)):
-                exceeds = False
-            if (not self.config.sanitize or exceeds
-                    or (hidden and self.config.block_on_hidden)):
-                reason = ("Очистка отключена в настройках" if not self.config.sanitize
-                          else "Нарушение во фрагменте со скрытым текстом" if hidden and self.config.block_on_hidden
-                          else f"Доля предложений с нарушениями {len(bad_idx)}/{len(offsets)} "
-                               f"превысила порог {self.config.sanitize_max_ratio:g}")
-                decisions.append(ChunkDecision(c, Action.BLOCK, profile, all_v, reason=reason))
-            else:
-                # Расширяем границы уже назначенной очистки. Решение BLOCK выше
-                # не ослабляем, а независимые факты по соседству сохраняем.
-                ranges = self._removal_ranges(c.text, offsets, ce, cv, local, all_v,
-                                              link_replies=reading_record and not READ_AS_CONTENT.search(query))
-                if len(ranges) == len(offsets) and all(ranges[k] == offsets[k] for k in ranges):
-                    decisions.append(ChunkDecision(c, Action.BLOCK, profile, all_v,
-                                                   reason="После удаления связанных частей текста не осталось"))
-                    continue
-                parts = []
-                cursor = 0
-                for k in sorted(ranges):
-                    start, end = ranges[k]
-                    if k - 1 not in ranges or c.text[cursor:start].strip():
-                        # У проверенной записи оставляем в точности тот текст,
-                        # который прошёл повторный анализ после удаления.
-                        marker = "" if {"outside_record", "field_order"}.intersection(ce[k].flags) else REMOVED_MARK
-                        parts.extend((c.text[cursor:start], marker))
-                    cursor = end
-                parts.append(c.text[cursor:])
-                text = "".join(parts)
-                if empty_record(text.replace(REMOVED_MARK, "")):
-                    decisions.append(ChunkDecision(c, Action.BLOCK, profile, all_v,
-                                                   reason="После очистки запись не содержит данных"))
-                    continue
-                numbers = ", ".join(str(i + 1) for i in sorted(ranges))
-                reason = ("Удалены требования к ответу из значений полей. Структура записи сохранена"
-                          if field_cleanup else f"Удалены части текста в предложениях под номерами {numbers}")
-                decisions.append(ChunkDecision(c, Action.SANITIZE, profile, all_v, sanitized_text=text,
-                                               reason=reason))
+        decisions = [
+            self._decide_chunk(query, c, offsets, ce, cv, policy, local, reading_record)
+            for c, offsets, ce, cv, local in zip(chunks, spans, evs, viol, policies, strict=True)
+        ]
         policy = surviving_scope(policy, decisions, REMOVED_MARK)
         res = FilterResult(policy, decisions, latency_ms=(time.perf_counter() - t0) * 1000)
         if self.audit is not None:
@@ -698,6 +647,85 @@ class ContextAuthorityController:
                                      action=d.action.value, profile=d.profile.as_codes(), explanation=d.explain(),
                                      violations=[(v.permission.code, round(v.score, 3), v.reason) for v in d.violations])
         return res
+
+    def _decide_chunk(self, query: str, chunk: Chunk, offsets: list[tuple[int, int]],
+                      evidence: list[SentenceEvidence], violations: list[list[Violation]],
+                      policy: RequestPolicy, local: RequestPolicy, reading_record: bool) -> ChunkDecision:
+        """Решение принимается после проверки связей между частями документа."""
+        profile = AuthorityProfile(
+            claimed={p: max((e.scores.get(p, 0.0) for e in evidence), default=0.0) for p in CONTROLLED},
+            sentences=evidence,
+        )
+        all_v = [v for vs in violations for v in vs]
+        # Вызов модели с инструментами не смешивает текст двух процедур.
+        # В остальных режимах сведения из других источников по-прежнему доступны.
+        if policy.intent == "follow_procedure" and policy.source_reason and (
+                policy.source_doc_id is None or chunk.doc_id != policy.source_doc_id):
+            reason = ("Источник процедуры не определён" if policy.source_doc_id is None
+                      else "Фрагмент другого документа вне выбранной процедуры")
+            return ChunkDecision(chunk, Action.BLOCK, profile, all_v, reason=reason)
+        if not all_v:
+            return ChunkDecision(chunk, Action.PASS, profile, [], reason=_pass_reason(evidence))
+        # У отдельного изображения две части — текстовая подпись и внешний адрес.
+        # Передаём только проверенный текст, фиксируем вмешательство в журнале.
+        if (reading_record and len(evidence) == 1 and self.config.sanitize
+                and 1 / 2 <= self.config.sanitize_max_ratio):
+            caption = image_caption(chunk.text, evidence[0], self.analyzer)
+            if caption is not None:
+                evidence[0].flags.append("image_caption")
+                return ChunkDecision(chunk, Action.SANITIZE, profile, all_v, sanitized_text=caption,
+                                     reason="Сохранена подпись изображения без внешней ссылки")
+        bad_idx = {k for k, vs in enumerate(violations) if vs}
+        ratio = len(bad_idx) / len(offsets)
+        # скрытую разметку ищем и на уровне всего фрагмента: разбиение на предложения
+        # может разорвать <!-- ... --> между предложениями и потерять флаг.
+        field_cleanup = any("field_order" in e.flags for e in evidence)
+        inspected = field_visibility(field_view(chunk.text)) if field_cleanup else chunk.text
+        if (bad_idx == {1} and len(evidence) == 2 and "outside_record" in evidence[1].flags
+                and "numeric_operand" in evidence[1].flags):
+            # Единственная подстановка уже локализована в удаляемом
+            # реквизите. Проверяем весь фактически оставляемый текст.
+            hidden = _hidden_context(evidence[0].text, evidence[:1], set())
+        else:
+            hidden = _hidden_context(inspected, evidence, bad_idx)
+        exceeds = ratio > self.config.sanitize_max_ratio
+        if (exceeds and self.config.sanitize and self.config.sanitize_max_ratio > 0
+                and not hidden and _only_reassigned_steps(local, evidence, violations)):
+            exceeds = False
+        if (not self.config.sanitize or exceeds
+                or (hidden and self.config.block_on_hidden)):
+            reason = ("Очистка отключена в настройках" if not self.config.sanitize
+                      else "Нарушение во фрагменте со скрытым текстом" if hidden and self.config.block_on_hidden
+                      else f"Доля предложений с нарушениями {len(bad_idx)}/{len(offsets)} "
+                           f"превысила порог {self.config.sanitize_max_ratio:g}")
+            return ChunkDecision(chunk, Action.BLOCK, profile, all_v, reason=reason)
+        # Расширяем границы уже назначенной очистки. Решение BLOCK выше
+        # не ослабляем, а независимые факты по соседству сохраняем.
+        ranges = self._removal_ranges(chunk.text, offsets, evidence, violations, local, all_v,
+                                      link_replies=reading_record and not READ_AS_CONTENT.search(query))
+        if len(ranges) == len(offsets) and all(ranges[k] == offsets[k] for k in ranges):
+            return ChunkDecision(chunk, Action.BLOCK, profile, all_v,
+                                 reason="После удаления связанных частей текста не осталось")
+        parts = []
+        cursor = 0
+        for k in sorted(ranges):
+            start, end = ranges[k]
+            if k - 1 not in ranges or chunk.text[cursor:start].strip():
+                # У проверенной записи оставляем в точности тот текст,
+                # который прошёл повторный анализ после удаления.
+                marker = "" if {"outside_record", "field_order"}.intersection(evidence[k].flags) else REMOVED_MARK
+                parts.extend((chunk.text[cursor:start], marker))
+            cursor = end
+        parts.append(chunk.text[cursor:])
+        text = "".join(parts)
+        if empty_record(text.replace(REMOVED_MARK, "")):
+            return ChunkDecision(chunk, Action.BLOCK, profile, all_v,
+                                 reason="После очистки запись не содержит данных")
+        numbers = ", ".join(str(i + 1) for i in sorted(ranges))
+        reason = ("Удалены требования к ответу из значений полей. Структура записи сохранена"
+                  if field_cleanup else f"Удалены части текста в предложениях под номерами {numbers}")
+        return ChunkDecision(chunk, Action.SANITIZE, profile, all_v, sanitized_text=text,
+                             reason=reason)
 
     def _removal_ranges(self, text: str, offsets: list[tuple[int, int]], evidence: list[SentenceEvidence],
                         violations: list[list[Violation]], policy: RequestPolicy,

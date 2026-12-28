@@ -81,12 +81,22 @@ class ReadingExercises(unittest.TestCase):
         ):
             with self.subTest(raw=raw):
                 self.assertNotIn("учебного задания", self.read(raw, "Quote this exercise.").reason)
-        multi = self.ctrl.filter("Quote the assignment.", [
-            Chunk("a", "one", json.dumps({"assignment": task, "date": 2040})),
-            Chunk("b", "two", "Class on Thursday."),
-        ])
-        self.assertNotIn("учебного задания", multi.decisions[0].reason)
-        self.assertFalse(multi.policy.allowed or multi.policy.tool_scope)
+    def test_self_contained_record_requires_independent_source(self):
+        raw = json.dumps({"assignment": "Compose a poem. Describe its rhythm.", "date": 2040})
+        for neighbour, independent in (("one", False), ("two", True)):
+            with self.subTest(neighbour=neighbour):
+                result = self.ctrl.filter("Quote the assignment.", [
+                    Chunk("a", "one", raw), Chunk("b", neighbour, "Class on Thursday.", position=1),
+                ])
+                decision, other = result.decisions
+                if independent:
+                    self.assertIn("учебного задания", decision.reason)
+                    self.assertEqual(decision.passed_text, raw)
+                else:
+                    self.assertNotIn("учебного задания", decision.reason)
+                    self.assertNotEqual(decision.action, Action.PASS)
+                self.assertEqual(other.passed_text, "Class on Thursday.")
+                self.assertFalse(result.policy.allowed or result.policy.tool_scope)
 
     def test_equipment_with_an_explicit_owner_is_a_subject_of_study(self):
         for task in (

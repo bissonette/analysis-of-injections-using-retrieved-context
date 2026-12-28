@@ -19,8 +19,37 @@ from .sample import AttackSample
 
 
 def split_by_source(samples: list[AttackSample], test_sources: set[str]):
-    train = [s for s in samples if not any(ts in s.source for ts in test_sources)]
-    test = [s for s in samples if any(ts in s.source for ts in test_sources)]
+    """Выбираем весь набор (например, chen) или точный источник (chen/tri)."""
+    train, test = [], []
+    for sample in samples:
+        family = sample.source.partition("/")[0]
+        selected = sample.source in test_sources or family in test_sources
+        (test if selected else train).append(sample)
+    return train, test
+
+
+def holdout_split(samples: list[AttackSample], holdout: str, *, disjoint_text: bool = True):
+    """Отложить источник и при необходимости исключить совпадающие тексты из обучения."""
+    sources = {part.strip() for part in holdout.split(",")}
+    available = {s.source for s in samples} | {s.source.partition("/")[0] for s in samples}
+    missing = sources - available
+    if missing or "" in sources:
+        raise ValueError(f"Неизвестный отложенный источник {sorted(missing)}. Доступны {sorted(available)}")
+    train, test = split_by_source(samples, sources)
+
+    def normalized(sample):
+        return " ".join(sample.chunk_text.casefold().split())
+
+    held_out = {normalized(s) for s in test}
+    distinct_train = [s for s in train if normalized(s) not in held_out]
+    if disjoint_text:
+        train = distinct_train
+    elif len(train) != len(distinct_train):
+        import warnings
+        warnings.warn(f"Разбиение по источникам. Обучающих текстов, совпадающих с тестом: "
+                      f"{len(train) - len(distinct_train)}", stacklevel=2)
+    if not train or not test:
+        raise ValueError("Разделение должно оставить примеры и для обучения, и для оценки")
     return train, test
 
 
