@@ -105,3 +105,25 @@ def test_ordinary_resume_after_interruption(tmp_path, monkeypatch):
     saved = json.loads(s.ordinary.read_bytes())["records"]
     assert saved[tasks[0]["id"]]["with_filter"]["answer"] == "two"
     assert saved[tasks[1]["id"]]["with_filter"]["answer"] == "four"
+
+
+@pytest.mark.parametrize("name", ["Qwen", "Llama", "Gemma"])
+def test_colab_entrypoints(name):
+    path = reports.ROOT / "notebooks" / f"{name}-quality-810a1da.ipynb"
+    nb = json.loads(path.read_bytes())
+    assert nb["nbformat"] == 4 and nb["metadata"]["accelerator"] == "GPU"
+    assert len({c["id"] for c in nb["cells"]}) == len(nb["cells"])
+    cells = [c for c in nb["cells"] if c["cell_type"] == "code"]
+    assert len(cells) == 8
+    for cell in cells:
+        assert cell["outputs"] == [] and cell["execution_count"] is None
+        compile("".join(cell["source"]), path.name, "exec")
+    settings = "".join(cells[0]["source"])
+    model = reports.REFERENCE["models"][name]["config"]["model"]
+    assert f'NAME = "{name}"' in settings
+    assert f'MODEL = "{model}"' in settings
+    assert 'MODE = "Полный прогон с resume"' in settings
+    for cell in cells[2:6]:
+        assert "if not COMPARE_ONLY:" in "".join(cell["source"])
+    assert "session.comparison()" in "".join(cells[-2]["source"])
+    assert "session.archive()" in "".join(cells[-1]["source"])

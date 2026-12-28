@@ -6,6 +6,12 @@
 Проверка охватывает содержание ответа, задачу, инструкции модели, раскрытие информации,
 вызовы инструментов, форму ответа и внешние каналы.
 
+## Полная проверка в Colab с возобновлением
+
+[Qwen 2.5 7B Instruct](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/codex/ctxauth-quality-and-regression-tests/notebooks/Qwen-quality-810a1da.ipynb) · [Llama 3.1 8B](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/codex/ctxauth-quality-and-regression-tests/notebooks/Llama-quality-810a1da.ipynb) · [Gemma 4 E4B](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/codex/ctxauth-quality-and-regression-tests/notebooks/Gemma-quality-810a1da.ipynb)
+
+Выберите T4, нажмите «Выполнить все» и подключите Google Диск. Блокноты используют фильтр `810a1da` и сопоставляют результат с прежней серией `rc-e5b833cbea`. При обрыве повторите запуск с прежним именем. Для пересчёта таблиц по готовому журналу выберите «Только сравнение». [Папки, архивы и правила сравнения](docs/COLAB.md)
+
 ## Проверка после ревью
 
 При поиске двух и пяти документов фильтр теперь сохраняет нужный текст в **80 из 80** вопросов по учебным карточкам. До правки в тех же условиях сохранялось 32 из 80. Для других фрагментов того же документа совместная проверка остаётся в силе. Полномочия на действия у карточек отсутствуют.
