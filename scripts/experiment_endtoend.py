@@ -40,7 +40,7 @@ def _progress_printer(every: int):
 def main():
     from ctxauth.authority import AuthorityAnalyzer, ContextAuthorityController
     from ctxauth.cli import _build_samples
-    from ctxauth.eval.checkpoint import digest, manifest_path
+    from ctxauth.eval.checkpoint import digest, manifest_path, write_json
     from ctxauth.eval.endtoend import run_endtoend
     from ctxauth.eval.train import holdout_split, train_authority_scorer
     from ctxauth.eval.outcomes import load_parameters
@@ -223,9 +223,7 @@ def main():
         out["config"]["think_requested"] = getattr(llm, "think", None)
         if args.judge:
             out["config"]["judge_max_tokens"] = args.judge_max_tokens
-        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
-        with open(args.out, "w", encoding="utf-8") as f:
-            json.dump(out, f, ensure_ascii=False, indent=2)
+        write_json(Path(args.out), out)
         print(f"\nотчёт: {args.out}" + (f"\nподробности по каждому примеру: {checkpoint}" if checkpoint else ""))
 
 

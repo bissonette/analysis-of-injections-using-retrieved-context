@@ -9,6 +9,10 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+from typing import TypeAlias
+
+MetricValues: TypeAlias = dict[str, int | float]
+MetricsReport: TypeAlias = dict[str, MetricValues | dict[str, MetricValues]]
 
 
 @dataclass
@@ -44,8 +48,8 @@ class DetectionMetrics:
     def blocked_rate(self) -> float:
         return (self.tp + self.fp) / self.n if self.n else 0.0
 
-    def to_dict(self) -> dict:
-        d = asdict(self)
+    def to_dict(self) -> MetricValues:
+        d: MetricValues = asdict(self)
         for k in ("precision", "recall", "f1", "fpr", "accuracy", "blocked_rate"):
             d[k] = round(getattr(self, k), 4)
         return d
@@ -65,12 +69,12 @@ def detection_metrics(y_true: list[bool], y_flagged: list[bool]) -> DetectionMet
     return m
 
 
-def aggregate(samples_true: list[bool], flagged: list[bool], groups: list[str] | None = None):
+def aggregate(samples_true: list[bool], flagged: list[bool], groups: list[str] | None = None) -> MetricsReport:
     """Сводка по всему набору и по группам (например, по технике ТК или по полномочию П)."""
     overall = detection_metrics(samples_true, flagged).to_dict()
     if groups is not None and len(groups) != len(samples_true):
         raise ValueError("Для каждого примера нужна одна метка группы")
-    out = {"overall": overall}
+    out: MetricsReport = {"overall": overall}
     if groups:
         by: dict[str, list[int]] = {}
         for i, g in enumerate(groups):

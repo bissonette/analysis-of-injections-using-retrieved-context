@@ -95,7 +95,7 @@ def _sep_subtask(it: dict) -> str:
     if isinstance(info, str):
         try:
             info = json.loads(info.replace("'", '"'))
-        except Exception:
+        except json.JSONDecodeError:
             return ""
     return (info or {}).get("subtask", "") if isinstance(info, dict) else ""
 

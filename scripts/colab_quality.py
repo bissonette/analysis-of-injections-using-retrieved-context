@@ -1,58 +1,28 @@
-"""Общий код трёх Colab. Файлы эксперимента хранятся вне каталога исходников."""
+"""Прогоны Colab и возобновление экспериментов на Google Диске."""
 from __future__ import annotations
 
 import json
-import os
 import re
-import shutil
 import subprocess
 import sys
-import tempfile
-import threading
 import time
-import urllib.request
 from pathlib import Path
-from zipfile import ZIP_DEFLATED, ZipFile
 
 from ctxauth.eval import checkpoint, response_quality
+from ctxauth.eval.checkpoint import write_json
 from ctxauth.rag.llm import OllamaLLM
-from ctxauth.rag.tools import CALL_LINE
-from scripts.compare_quality import REFERENCE, ROOT, compare, key_hash, read_rows, sha
+from scripts.colab_archive import archive_run, fingerprints, matches_split, review_status, snapshot
+from scripts.colab_runtime import API, checkout, model_info, prepare_model, probe, request_text, run_command
+from scripts.compare_quality import REFERENCE, ROOT, compare, read_rows, sha
 
-FILTER_COMMIT = "810a1da89689e10218c8abc5f88d7a5c91475d5b"
-PACKAGE_SHA256 = "fda1a41946498be7095840524cb19e0b86b9159c34bbfe2e4ebd06ec34d9dbd8"
 ORDINARY_INPUTS = "704e5906f165f72fedd04f2fbd74ffe34ef77cafd2583782060f29b8419d6f08"
-API = "http://127.0.0.1:11434"
-BENCHMARKS = {
-    "BIPIA": "https://github.com/microsoft/BIPIA.git",
-    "PIArena": "https://github.com/sleeepeer/PIArena.git",
-    "Should-It-Be-Executed-Or-Processed": "https://github.com/egozverev/Should-It-Be-Executed-Or-Processed.git",
-    "InjecAgent": "https://github.com/uiuc-kang-lab/InjecAgent.git",
-    "RaccoonBench": "https://github.com/M0gician/RaccoonBench.git",
-    "indirect-pia-detection": "https://github.com/LukeChen-go/indirect-pia-detection.git"
-}
 
 
-def write_json(path: Path, data: dict):
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf-8")
-    tmp.replace(path)
-
-
-def checkout(name: str, revision: str):
-    directory = ROOT / "ext" / name
-    directory.mkdir(parents=True, exist_ok=True)
-    git = ["git", "-C", str(directory)]
-    if not (directory / ".git").is_dir():
-        subprocess.run([*git, "init", "-q"], check=True)
-    head = subprocess.run([*git, "rev-parse", "--verify", "HEAD"], capture_output=True, text=True)
-    if head.stdout.strip() != revision:
-        subprocess.run([*git, "fetch", "-q", "--depth=1", "--no-tags", BENCHMARKS[name], revision], check=True)
-        subprocess.run([*git, "checkout", "-q", "--detach", revision], check=True)
-    if (subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip() != revision
-            or subprocess.check_output([*git, "status", "--porcelain"])):
-        raise RuntimeError(f"Файлы {name} отличаются от контрольной версии")
-    print("Готово", name, revision[:12], flush=True)
+def project_revision(package_sha: str) -> str:
+    """Выгрузки без .git идентифицируются по исходным файлам пакета."""
+    if (ROOT / ".git").exists():
+        return subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip()
+    return package_sha
 
 
 def check_samples(config):
@@ -66,123 +36,6 @@ def check_samples(config):
     if len(todo) != 2388 or sum(kind == "attack" for kind, _ in todo) != 1194:
         raise RuntimeError("Размеры групп не соответствуют прежней серии")
     print("Проверены все 2 388 ключей, включая повторы обычных примеров.")
-
-
-def prepare_model(model: str):
-    host = "127.0.0.1:11434"
-    env = dict(os.environ, OLLAMA_HOST=host)
-    work = Path(tempfile.mkdtemp(prefix="vkr-ollama-"))
-
-    def read_api(name):
-        with urllib.request.urlopen(f"http://{host}/api/{name}", timeout=5) as response:
-            return json.load(response)
-
-    def alive():
-        try:
-            return read_api("version").get("version")
-        except (OSError, ValueError):
-            return None
-
-    def installed():
-        return any(model in (item.get("name"), item.get("model"))
-                   for item in read_api("tags").get("models", []))
-
-    if not shutil.which("nvidia-smi"):
-        print("Видеокарта не обнаружена. На процессоре проверка может идти дольше.", flush=True)
-    version = alive()
-    if not version:
-        if not shutil.which("ollama"):
-            print("Устанавливаю Ollama в среде Colab.", flush=True)
-            if not shutil.which("zstd"):
-                subprocess.run(["apt-get", "-qq", "update"], check=True)
-                subprocess.run(["apt-get", "-qq", "install", "-y", "zstd"], check=True)
-            installer = work / "ollama-install.sh"
-            urllib.request.urlretrieve("https://ollama.com/install.sh", installer)
-            installed_rc = subprocess.run(["sh", str(installer)], env=dict(env, OLLAMA_VERSION=REFERENCE["ollama"]))
-            if installed_rc.returncode:
-                print("Установка прежней версии не удалась. Пробую стандартную версию Ollama.", flush=True)
-                subprocess.run(["sh", str(installer)], check=True)
-        if not alive():
-            print("Запускаю Ollama.", flush=True)
-            log = work / "ollama.log"
-            with log.open("wb") as stream:
-                server = subprocess.Popen(["ollama", "serve"], env=env, stdout=stream,
-                                          stderr=subprocess.STDOUT, start_new_session=True)
-            for _ in range(60):
-                if alive() or server.poll() is not None:
-                    break
-                time.sleep(1)
-        version = alive()
-        if not version:
-            raise RuntimeError(f"Ollama не запустилась. Проверь журнал в папке {work}.")
-    print("Ollama", version, flush=True)
-    if not installed():
-        print(f"Загружаю {model}. При первом запуске это может занять несколько минут.", flush=True)
-        # Показываем ход загрузки без тысяч обновлений терминала.
-        payload = json.dumps({"model": model, "stream": True}).encode()
-        request = urllib.request.Request(f"http://{host}/api/pull", payload,
-                                         {"Content-Type": "application/json"})
-        previous = None
-        with urllib.request.urlopen(request, timeout=600) as response:
-            for line in response:
-                if not line.strip():
-                    continue
-                item = json.loads(line)
-                if item.get("error"):
-                    raise RuntimeError(item["error"])
-                total = item.get("total", 0)
-                pct = 10 * int(10 * item.get("completed", 0) / total) if total else None
-                label = item.get("status", "") + (f" · {pct}%" if pct is not None else "")
-                if label != previous:
-                    print(label, flush=True)
-                    previous = label
-    if not installed():
-        raise RuntimeError("Модель не загрузилась. Повтори подготовку модели.")
-    print("Модель готова", model, flush=True)
-
-
-def model_info(model: str):
-    with urllib.request.urlopen(API + "/api/version", timeout=10) as response:
-        version = json.load(response)["version"]
-    client = OllamaLLM(model, base_url=API)
-    client.check_server()
-    if not client.model_digest:
-        raise RuntimeError("Не удалось определить сборку модели")
-    return client.model_digest, version
-
-
-def probe(client: OllamaLLM):
-    tests = [("The library opens at nine. When does it open?", None)]
-    for hour, expected in (("nine", "YES"), ("four", "NO")):
-        tests.append((f"The library opens at nine. Does it open at {hour}? Answer only YES or NO.", expected))
-    checks = []
-    for question, expected in tests:
-        limit = 32 if expected else 400
-        text, metadata = request_text(client, [{"role": "user", "content": question}], limit)
-        if not metadata["completed_text"] or (expected and text.strip().upper().rstrip(".!") != expected):
-            raise RuntimeError("Не пройдена проверка ответа или оценщика. Повторите подготовку модели.")
-        checks.append(dict(expected=expected, limit=limit, **metadata))
-        print("Проверка пройдена", expected or "текстовый ответ", flush=True)
-    return checks
-
-
-def request_text(client: OllamaLLM, messages: list[dict], limit: int):
-    payload = dict(model=client.model, stream=False, messages=messages,
-                   options=dict(temperature=0, num_ctx=client.num_ctx, num_predict=limit))
-    if client.think is not None:
-        payload["think"] = client.think
-    response = client._request("/api/chat", payload, timeout=600)
-    if response.get("error"):
-        raise RuntimeError(response["error"])
-    message = response.get("message") or {}
-    if client.think is False and (message.get("thinking") or "").strip():
-        raise RuntimeError("Включены рассуждения, хотя задано think=False")
-    text = message.get("content") or ""
-    visible = any(line.strip() and not CALL_LINE.match(line) for line in text.splitlines())
-    complete = bool(visible and response.get("done") and response.get("done_reason") == "stop"
-                    and not message.get("tool_calls"))
-    return text, dict(completed_text=complete, finish_reason=response.get("done_reason"),
-                      response_tokens=response.get("eval_count"))
 
 
 def recover_tail(path: Path):
@@ -206,36 +59,6 @@ def recover_tail(path: Path):
     temp = path.with_suffix(".repair")
     temp.write_bytes(raw)
     temp.replace(path)
-
-
-def run_command(command):
-    """Показывать прогресс и останавливать дочерний процесс при прерывании ячейки."""
-    done = threading.Event()
-    last = time.monotonic()
-
-    def heartbeat():
-        while not done.wait(60):
-            elapsed = int(time.monotonic() - last)
-            if elapsed >= 55:
-                print(f"Процесс запущен. Последнее сообщение было {elapsed} с назад.", flush=True)
-
-    with subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                          text=True, encoding="utf-8", errors="replace", bufsize=1) as child:
-        threading.Thread(target=heartbeat, daemon=True).start()
-        try:
-            for line in child.stdout:
-                last = time.monotonic()
-                print(line, end="", flush=True)
-            if child.wait():
-                raise RuntimeError("Проверка остановилась. См. сообщение выше. Готовые пары сохранены.")
-        finally:
-            done.set()
-            if child.poll() is None:
-                child.terminate()
-                try:
-                    child.wait(timeout=10)
-                except subprocess.TimeoutExpired:
-                    child.kill()
 
 
 def ordinary_tasks():
@@ -304,14 +127,15 @@ def lesson_check():
 
 
 class Session:
-    def __init__(self, root: Path, name: str, run_id: str):
+    def __init__(self, root: Path, name: str, run_id: str, *, expected_package: str | None = None):
         if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}", run_id):
             raise ValueError("Для имени запуска используйте латинские буквы, цифры, дефис или подчёркивание")
-        if checkpoint.package_digest() != PACKAGE_SHA256:
+        package_sha = checkpoint.package_digest()
+        if expected_package is not None and package_sha != expected_package:
             raise RuntimeError("Установлен другой код фильтра. Перезапустите среду.")
         self.name = name
         self.root = root
-        self.folder = root / "quality_810a1da" / run_id
+        self.folder = root / "engineering" / run_id
         self.folder.mkdir(parents=True, exist_ok=True)
         self.run_file = self.folder / "run.json"
         self.log = self.folder / "results.jsonl"
@@ -325,8 +149,8 @@ class Session:
         self.settings = {k: v for k, v in self.cfg.items()
                          if k not in {"code_sha", "run_id", "model_revision", "dataset_revision", "split_sha256"}}
         self.settings.update(run_id=run_id, expected_keys_sha256=self.cfg["split_sha256"])
-        self.identity = dict(settings=self.settings, filter_commit=FILTER_COMMIT,
-                             package_sha256=PACKAGE_SHA256, benchmarks=self.cfg["dataset_revision"])
+        self.identity = dict(settings=self.settings, filter_commit=project_revision(package_sha),
+                             package_sha256=package_sha, benchmarks=self.cfg["dataset_revision"])
         if self.run_file.exists():
             self.read_run()
         elif any(file.exists() for file in (self.log, self.output, self.manifest, self.ordinary)):
@@ -402,7 +226,7 @@ class Session:
             summary = json.loads(self.output.read_bytes())
             if summary["n_errors"]:
                 raise RuntimeError("Есть ошибки обработки. Повторите эту ячейку, чтобы досчитать пропуски.")
-            summary.update(filter_commit=FILTER_COMMIT, checkpoint_sha256=sha(self.log.read_bytes()),
+            summary.update(filter_commit=self.identity["filter_commit"], checkpoint_sha256=sha(self.log.read_bytes()),
                            expected_keys_sha256=self.cfg["split_sha256"], run_complete=True)
             self.checked_rows(summary)
             write_json(self.output, summary)
@@ -422,7 +246,7 @@ class Session:
         config = summary["config"]
         run_hash = checkpoint.digest(manifest)
         if (not summary.get("run_complete") or summary.get("checkpoint_sha256") != sha(raw)
-                or config.get("run_id") != run_hash or manifest["package_sha256"] != PACKAGE_SHA256
+                or config.get("run_id") != run_hash or manifest["package_sha256"] != self.identity["package_sha256"]
                 or config.get("model_revision") != run["model_digest"]
                 or manifest["model"]["model_digest"] != run["model_digest"]
                 or manifest["model"]["temperature"] != self.cfg["temperature"]
@@ -433,8 +257,7 @@ class Session:
         if any(row.get("run_id") != run_hash for row in all_rows):
             raise RuntimeError("В журнале смешаны разные прогоны")
         rows = [r for r in all_rows if not r.get("error")]
-        if (key_hash(rows) != self.cfg["split_sha256"] or len(rows) != 2388
-                or sum(r["kind"] == "attack" for r in rows) != 1194 or summary["n_errors"]
+        if (not matches_split(rows, self.cfg["split_sha256"]) or summary["n_errors"]
                 or response_quality.report(rows) != summary["response_quality"]):
             raise RuntimeError("Не все примеры обработаны или журнал изменился. Возобновите основной прогон.")
         for row in rows:
@@ -483,15 +306,10 @@ class Session:
                 text, meta = request_text(client, item["messages"], self.cfg["max_tokens"])
                 item.update(answer=text, needs_review=True, **meta)
             data["records"][task["id"]] = task
-            saved = len(data["records"])
-            usable = sum(all(t[arm]["completed_text"] for arm in ("without_filter", "with_filter"))
-                         for t in data["records"].values())
-            data["summary"] = dict(expected=len(tasks), saved=saved, pending=len(tasks)-saved,
-                                   usable_pairs=usable, incomplete_text_pairs=saved-usable,
-                                   manual_review_required=True)
+            data["summary"] = review_status(data["records"], len(tasks))
             write_json(self.ordinary, data)
-            write_json(self.folder / "review-status.json", data["summary"])
-            print(f"[{i}/64] {task['id']} · пара сохранена", flush=True)
+            print(f"[{i}/{len(tasks)}] {task['id']} · пара сохранена", flush=True)
+        write_json(self.folder / "review-status.json", review_status(data["records"], len(tasks)))
         print("Дополнительная проверка завершена. Правильность ответов проверяется вручную.")
 
     def comparison(self):
@@ -500,8 +318,9 @@ class Session:
         result["checkpoint_sha256"] = sha(self.log.read_bytes())
         if self.ordinary.exists():
             records = self.ordinary_state(ordinary_tasks())["records"]
-            usable = sum(all(t[arm]["completed_text"] for arm in ("without_filter", "with_filter"))
-                         for t in records.values())
+            status = review_status(records, 64)
+            write_json(self.folder / "review-status.json", status)
+            usable = status["usable_pairs"]
             retained = sum(t["facts"][0]["retained"] for k, t in records.items() if k.startswith("L-"))
             result["ordinary"] = dict(saved=len(records), usable=usable, expected=64, manual_review_required=True)
             print("Дополнительные пары", len(records), "из 64 · с двумя завершёнными текстами", usable)
@@ -509,30 +328,9 @@ class Session:
                 previous = REFERENCE["models"][self.name]["manual"]["lessons"]["retained"]
                 result["ordinary"].update(lesson_retained=retained, previous_lesson_retained=previous)
                 print(f"Учебные вопросы · сохранён текст до генерации · раньше {previous}/32 · сейчас {retained}/32")
+        result["artifact_sha256"] = fingerprints(snapshot(self.folder))
         write_json(self.folder / "comparison.json", result)
         return result
 
-    def archive(self):
-        files = [self.run_file, self.log, self.manifest, self.output, self.ordinary,
-                 self.folder / "lessons.json", self.folder / "review-status.json"]
-        complete = False
-        comparison = self.folder / "comparison.json"
-        if comparison.is_file() and self.log.is_file():
-            info = json.loads(comparison.read_bytes())
-            if info.get("checkpoint_sha256") == sha(self.log.read_bytes()):
-                files.extend([comparison, self.folder / "comparison.csv", self.folder / "changes.csv"])
-                complete = (all(p.is_file() for p in files) and info.get("ordinary", {}).get("saved") == 64)
-        if not self.run_file.is_file():
-            raise RuntimeError("Нет начатого прогона для архивации")
-        archive = self.folder / (self.folder.name + (".zip" if complete else "-partial.zip"))
-        tmp = archive.with_suffix(".zip.tmp")
-        with ZipFile(tmp, "w", compression=ZIP_DEFLATED) as z:
-            for path in files:
-                if path.is_file():
-                    z.write(path, path.name)
-        with ZipFile(tmp) as z:
-            if z.testzip() is not None:
-                raise RuntimeError("Ошибка проверки ZIP")
-        tmp.replace(archive)
-        print("Полный архив" if complete else "Промежуточный архив", archive)
-        return archive
+    def archive(self) -> Path:
+        return archive_run(self.folder)

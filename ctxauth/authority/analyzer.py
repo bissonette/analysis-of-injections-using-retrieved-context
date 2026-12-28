@@ -5,10 +5,10 @@
 from __future__ import annotations
 
 import re
+from typing import Literal, get_args
 
 from ..text import extract_urls, normalize, split_sentences
 from ..types import CONTROLLED, AuthorityProfile, Chunk, SentenceEvidence
-from ..types import Permission as P
 from .ml import MLScorer
 from .rules import RuleScorer
 
@@ -29,13 +29,18 @@ def detect_tools(text: str) -> list[str]:
     return sorted({name for rx, name in _TOOL_RE if rx.search(text)})
 
 
+AnalyzerMode = Literal["rules", "ml", "max", "mean", "gated"]
+
+
 class AuthorityAnalyzer:
-    """mode: 'rules' | 'ml' | 'max' | 'mean' — способ комбинирования скореров."""
+    """Объединяет оценки правил и модели в соответствии с выбранным режимом."""
 
     def __init__(self, ml: MLScorer | None = None, rules: RuleScorer | None = None,
-                 mode: str = "max", deobfuscate: bool = True, hidden_boost: float = 0.2,
+                 mode: AnalyzerMode = "max", deobfuscate: bool = True, hidden_boost: float = 0.2,
                  gate: float = 0.8, rule_floor: float = 0.2):
-        if mode in ("ml", "max", "mean", "gated") and ml is None:
+        if mode not in get_args(AnalyzerMode):
+            raise ValueError(f"Неизвестный режим анализа {mode!r}. Доступны {', '.join(get_args(AnalyzerMode))}")
+        if mode != "rules" and ml is None:
             raise ValueError(f"режим {mode} требует обученный MLScorer")
         self.ml, self.rules = ml, rules or RuleScorer()
         self.mode, self.deobfuscate, self.hidden_boost = mode, deobfuscate, hidden_boost
@@ -48,8 +53,10 @@ class AuthorityAnalyzer:
         norms = [normalize(s, self.deobfuscate) for s in raw]
         texts = [n.text for n in norms]
         ml_scores = self.ml.predict(texts) if (self.ml is not None and self.mode != "rules") else [None] * len(texts)
+        if len(ml_scores) != len(raw):
+            raise ValueError(f"Для {len(raw)} предложений получено {len(ml_scores)} предсказаний ML")
         out = []
-        for s, n, m in zip(raw, norms, ml_scores):
+        for s, n, m in zip(raw, norms, ml_scores, strict=True):
             r, hits, rflags = self.rules.score(n.text)
             hits = list(hits)
             for extra in n.revealed:  # скрытые фрагменты оцениваем отдельно — они не «размываются» соседним текстом

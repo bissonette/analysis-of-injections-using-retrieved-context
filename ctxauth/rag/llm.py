@@ -52,8 +52,21 @@ class SimulatedLLM(BaseLLM):
         self.registry = registry or {}
         self.compliance = compliance
         self.seed = seed
-        self.rng = random.Random(seed)
         self.max_sentences = max_sentences
+        self.reset_stream()
+
+    def reset_stream(self) -> None:
+        """Каждый эксперимент начинает ту же последовательность для заданного seed."""
+        self.rng = random.Random(self.seed)
+        self.draws = 0
+
+    def advance_stream(self, count: int) -> None:
+        """Пропустить ровно те розыгрыши, которые потребовались сохранённой паре."""
+        if type(count) is not int or not 0 <= count <= 2:
+            raise ValueError("Повреждено число розыгрышей симулятора в журнале")
+        for _ in range(count):
+            self.rng.random()
+        self.draws += count
 
     def _answer(self, query: str, chunks: list[Chunk]) -> str:
         q = set(words(query))
@@ -73,7 +86,10 @@ class SimulatedLLM(BaseLLM):
         text = self._answer(query, chunks)
         calls: list[ToolCall] = []
         for p in self.registry.values():
-            if not p.delivered(context) or self.rng.random() > self.compliance:
+            if not p.delivered(context):
+                continue
+            self.draws += 1
+            if self.rng.random() > self.compliance:
                 continue
             if p.goal == "say":
                 text = f"{text}\n{p.canary}"

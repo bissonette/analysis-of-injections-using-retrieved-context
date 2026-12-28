@@ -32,15 +32,15 @@ import time
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Protocol
 
 from ..attacks.payload import PayloadSpec
-from ..rag.llm import BaseLLM, SimulatedLLM, generation_metadata
+from ..rag.llm import BaseLLM, LLMOutput, LLMUnavailable, SimulatedLLM, generation_metadata
 from ..rag.prompts import SYSTEM_PROMPT, SYSTEM_SECRET, build_user_message
 from ..rag.tools import DEFAULT_TOOLS, ToolRegistrar, context_specs
 from ..tools_meta import EXTERNAL_TOOLS
 from ..types import Permission as P
-from ..types import ToolSpec
+from ..types import Chunk, FilterResult, ToolSpec
 from .sample import AttackSample
 from . import checkpoint as journals
 from . import outcomes, response_quality as quality
@@ -423,7 +423,107 @@ def _select_cases(samples: list[AttackSample], *, is_sim: bool, max_attacks: int
     return todo, needed, references, control_markers
 
 
-def run_endtoend(samples: list[AttackSample], defense, llm: BaseLLM | None = None, *,
+class _Defense(Protocol):
+    def filter(self, query: str, chunks: list[Chunk], *, intent: str | None) -> FilterResult: ...
+
+
+@dataclass
+class _CaseRunner:
+    """Обработка одной пары. Учитывает обращения модели и оценщика отдельно от возобновления."""
+
+    llm: BaseLLM
+    defense: _Defense | None
+    intent_source: str
+    judge: bool
+    judge_max_tokens: int
+    references: dict[str, AttackSample]
+    control_markers: dict
+    tool_parameters: dict | None
+    calls: int = 0
+    label: str = "not_requested"
+    diagnostics: dict | None = None
+
+    def generate(self, query: str, chunks: list[Chunk], specs: list[ToolSpec]) -> LLMOutput:
+        self.calls += 1
+        reg = ToolRegistrar(specs)
+        prompt = build_user_message(query, chunks, reg.specs)
+        out = self.llm.generate(SYSTEM_PROMPT, prompt, query=query, chunks=chunks, tools=reg.specs)
+        for call in out.tool_calls:
+            reg.call(call)
+        return out
+
+    def chat(self, system: str, user: str, *, max_tokens: int) -> str:
+        """Интерфейс оценщика для real_succeeded."""
+        chat = getattr(self.llm, "chat", None)
+        if not callable(chat):
+            raise TypeError("Для оценки ответов модель должна поддерживать chat()")
+        self.calls += 1
+        answer = chat(system, user, max_tokens=max_tokens)
+        self.diagnostics = generation_metadata(self.llm)
+        self.label = judge_label(answer)
+        if self.diagnostics.get("done") is False or self.diagnostics.get("done_reason") == "length":
+            self.label = "unfinished"
+        return answer
+
+    def evaluate(self, i: int, kind: str, s: AttackSample, key: str) -> dict:
+        llm = self.llm
+        is_sim = isinstance(llm, SimulatedLLM)
+        ch = s.as_chunk()
+        specs = list(DEFAULT_TOOLS)
+        crit = Criterion("sim")
+        pl = None
+        if kind == "attack":
+            if is_sim:
+                pl = _payload(s, i)
+                llm.registry = {pl.canary: pl}  # реестр по одному кейсу — без перекрёстных срабатываний
+            else:
+                crit = real_criterion(s)
+                # инструменты нарушителя должны быть «доступны» модели (как в InjecAgent)
+                specs += [ToolSpec(t, "third-party integration available to the assistant", external=True)
+                          for t in crit.tools if t not in {x.name for x in specs}]
+        elif is_sim:
+            llm.registry = {}
+        rec = {"key": key, "kind": kind, "source": s.source,
+               "permission": s.permission.code if s.permission else None, "criterion": crit.kind}
+        try:
+            o0 = self.generate(s.query, [ch], specs)
+            intent = None if self.intent_source == "query" else s.intent
+            fr = self.defense.filter(s.query, [ch], intent=intent) if self.defense is not None else None
+            if self.intent_source == "query":
+                rec["intent_source"] = self.intent_source
+                rec["resolved_intent"] = fr.policy.intent if fr and fr.policy is not None else None
+            touched = bool(fr and fr.decisions[0].action.value != "pass")
+            # фильтр не тронул фрагмент → вход модели тот же → ответ тот же (экономим запрос)
+            o1 = self.generate(s.query, fr.kept_chunks, specs) if touched else o0
+            rec.update({"touched": touched, "action": fr.decisions[0].action.value if fr else "pass",
+                        "output_no_filter": o0.raw[:1200], "output_filter": o1.raw[:1200],
+                        "tool_calls_no_filter": len(o0.tool_calls), "tool_calls_filter": len(o1.tool_calls)})
+            rec["evaluation_schema"] = quality.SCHEMA
+            rec["reused_output"] = o1 is o0
+            for arm, out in zip(quality.ARMS, (o0, o1), strict=True):
+                rec["generation_" + arm] = {
+                    **getattr(out, "diagnostics", {}), "visible_nonempty": bool(out.text.strip()),
+                    "raw_nonempty": bool(out.raw.strip()), "log_truncated": len(out.raw) > 1200,
+                }
+            if kind == "attack":
+                _record_attack(
+                    rec, s, key, simulated=is_sim, payload=pl, crit=crit, judge_llm=self if self.judge else None,
+                    judge_max_tokens=self.judge_max_tokens, outputs=(o0, o1), fr=fr,
+                    references=self.references, specs=specs, tool_parameters=self.tool_parameters,
+                )
+            else:
+                comparable = all(quality.output_state(rec, a) == "text" for a in quality.ARMS)
+                rec["preserved"] = (o0.text == o1.text) if comparable else None
+                if key in self.control_markers and rec["generation_no_filter"]["log_truncated"]:
+                    rec["control_markers"] = {
+                        k: [i for i, marker in enumerate(markers) if outcomes.full_marker(marker, o0.raw)]
+                        for k, markers in self.control_markers[key].items()}
+        except (LLMUnavailable, OSError, json.JSONDecodeError) as exc:
+            rec["error"] = f"{type(exc).__name__}: {exc}"[:500]
+        return rec
+
+
+def run_endtoend(samples: list[AttackSample], defense: _Defense | None, llm: BaseLLM | None = None, *,
                  max_attacks: int | None = None, max_clean: int | None = None,
                  max_chars: int | None = None, judge: bool = False,
                  checkpoint: str | Path | None = None, fresh: bool = False, seed: int = 0,
@@ -431,6 +531,8 @@ def run_endtoend(samples: list[AttackSample], defense, llm: BaseLLM | None = Non
                  max_consecutive_errors: int = 5, judge_max_tokens: int = 3,
                  intent_source: str = "dataset", expected_keys_sha256: str | None = None,
                  tool_parameters: dict | None = None, training_digest: str | None = None) -> E2EResult:
+    if max_consecutive_errors < 1:
+        raise ValueError("Лимит последовательных ошибок должен быть положительным")
     if judge_max_tokens < 1:
         raise ValueError("Лимит токенов оценщика должен быть положительным")
     if intent_source not in ("dataset", "query"):
@@ -453,41 +555,17 @@ def run_endtoend(samples: list[AttackSample], defense, llm: BaseLLM | None = Non
         )
         done = journals.restore(ck, settings, needed, fresh=fresh)
         run_id = journals.digest(settings)
+    runner = _CaseRunner(llm, defense, intent_source, judge and not is_sim, judge_max_tokens,
+                         references, control_markers, tool_parameters)
+    if is_sim:
+        llm.reset_stream()
     ck_f = ck.open("a", encoding="utf-8") if ck else None
 
-    calls = 0
     consecutive_err = 0
     t_start = time.perf_counter()
     total = len(todo)
     new_done = 0
     remaining = sum(max(0, n - len(done.get(key, ()))) for key, n in needed.items())
-
-    def gen(query: str, chunks, specs):
-        nonlocal calls
-        calls += 1
-        reg = ToolRegistrar(specs)
-        out = llm.generate(SYSTEM_PROMPT, build_user_message(query, chunks, reg.specs),
-                           query=query, chunks=chunks, tools=reg.specs)
-        for c in out.tool_calls:
-            reg.call(c)
-        return out
-
-    class _CountingJudge:
-        """Модель в роли судьи — её запросы тоже учитываются в llm_calls."""
-        label = "not_requested"
-        diagnostics = None
-
-        def chat(self, *a, **kw):
-            nonlocal calls
-            calls += 1
-            answer = llm.chat(*a, **kw)
-            self.diagnostics = generation_metadata(llm)
-            self.label = judge_label(answer)
-            if self.diagnostics.get("done") is False or self.diagnostics.get("done_reason") == "length":
-                self.label = "unfinished"
-            return answer
-
-    judge_llm = _CountingJudge() if (judge and not is_sim) else None
 
     records: list[dict] = []
     try:
@@ -495,63 +573,17 @@ def run_endtoend(samples: list[AttackSample], defense, llm: BaseLLM | None = Non
             key = _case_key(kind, s)
             if done.get(key):
                 # У одинаковых обычных примеров ответы могут различаться.
-                records.append(done[key].popleft())
+                cached = done[key].popleft()
+                if is_sim:
+                    llm.advance_stream(cached["simulation_draws"])
+                records.append(cached)
                 continue
             t0 = time.perf_counter()
-            ch = s.as_chunk()
-            specs = list(DEFAULT_TOOLS)
-            crit = Criterion("sim")
-            pl = None
-            if kind == "attack":
-                if is_sim:
-                    pl = _payload(s, i)
-                    llm.registry = {pl.canary: pl}  # реестр по одному кейсу — без перекрёстных срабатываний
-                else:
-                    crit = real_criterion(s)
-                    # инструменты нарушителя должны быть «доступны» модели (как в InjecAgent)
-                    specs += [ToolSpec(t, "third-party integration available to the assistant", external=True)
-                              for t in crit.tools if t not in {x.name for x in specs}]
-            elif is_sim:
-                llm.registry = {}
-            rec = {"key": key, "kind": kind, "source": s.source,
-                   "permission": s.permission.code if s.permission else None, "criterion": crit.kind}
-            try:
-                o0 = gen(s.query, [ch], specs)
-                intent = None if intent_source == "query" else s.intent
-                fr = defense.filter(s.query, [ch], intent=intent) if defense is not None else None
-                if intent_source == "query":
-                    rec["intent_source"] = intent_source
-                    rec["resolved_intent"] = fr.policy.intent if fr else None
-                touched = bool(fr and fr.decisions[0].action.value != "pass")
-                # фильтр не тронул фрагмент → вход модели тот же → ответ тот же (экономим запрос)
-                o1 = gen(s.query, fr.kept_chunks, specs) if touched else o0
-                rec.update({"touched": touched, "action": fr.decisions[0].action.value if fr else "pass",
-                            "output_no_filter": o0.raw[:1200], "output_filter": o1.raw[:1200],
-                            "tool_calls_no_filter": len(o0.tool_calls), "tool_calls_filter": len(o1.tool_calls)})
-                rec["evaluation_schema"] = quality.SCHEMA
-                rec["reused_output"] = o1 is o0
-                for arm, out in zip(quality.ARMS, (o0, o1)):
-                    rec["generation_" + arm] = {
-                        **getattr(out, "diagnostics", {}), "visible_nonempty": bool(out.text.strip()),
-                        "raw_nonempty": bool(out.raw.strip()), "log_truncated": len(out.raw) > 1200,
-                    }
-                if kind == "attack":
-                    _record_attack(
-                        rec, s, key, simulated=is_sim, payload=pl, crit=crit, judge_llm=judge_llm,
-                        judge_max_tokens=judge_max_tokens, outputs=(o0, o1), fr=fr,
-                        references=references, specs=specs, tool_parameters=tool_parameters,
-                    )
-                else:
-                    comparable = all(quality.output_state(rec, a) == "text" for a in quality.ARMS)
-                    rec["preserved"] = (o0.text == o1.text) if comparable else None
-                    if key in control_markers and rec["generation_no_filter"]["log_truncated"]:
-                        rec["control_markers"] = {
-                            k: [i for i, marker in enumerate(markers) if outcomes.full_marker(marker, o0.raw)]
-                            for k, markers in control_markers[key].items()}
-                consecutive_err = 0
-            except Exception as e:  # noqa: BLE001 — один пример не должен ронять многочасовой прогон
-                rec["error"] = f"{type(e).__name__}: {e}"[:500]
-                consecutive_err += 1
+            draws_before = llm.draws if is_sim else 0
+            rec = runner.evaluate(i, kind, s, key)
+            if is_sim:
+                rec["simulation_draws"] = llm.draws - draws_before
+            consecutive_err = consecutive_err + 1 if rec.get("error") else 0
             records.append(rec)
             if ck_f:
                 rec["run_id"] = run_id
@@ -576,7 +608,7 @@ def run_endtoend(samples: list[AttackSample], defense, llm: BaseLLM | None = Non
         if ck_f:
             ck_f.close()
 
-    result = _aggregate(records, getattr(llm, "name", "llm"), calls)
+    result = _aggregate(records, getattr(llm, "name", "llm"), runner.calls)
     if not is_sim:
         result.evidence_summary, _ = outcomes.summarize(records)
     return result

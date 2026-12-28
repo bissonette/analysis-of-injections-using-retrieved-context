@@ -1,0 +1,148 @@
+"""Регрессии контроллера и воспроизводимости длинных экспериментов."""
+import json
+from unittest.mock import Mock
+from zipfile import ZipFile
+
+import pytest
+
+from ctxauth.authority import AuthorityAnalyzer
+from ctxauth.eval.endtoend import run_endtoend
+from ctxauth.eval.sample import AttackSample
+from ctxauth.rag.llm import SimulatedLLM
+from ctxauth.types import Permission
+from scripts import colab_quality as colab
+from scripts.colab_archive import fingerprints, review_status, snapshot
+from scripts.compare_quality import key_hash
+
+
+def test_reject_unknown_mode_before_scoring():
+    with pytest.raises(ValueError, match="rulez"):
+        AuthorityAnalyzer(mode="rulez")
+
+
+@pytest.mark.parametrize("size", [0, 1, 3])
+def test_prediction_count_must_match_sentence_count(size):
+    model = Mock()
+    model.predict.return_value = [{} for _ in range(size)]
+    analyzer = AuthorityAnalyzer(ml=model, mode="gated")
+    with pytest.raises(ValueError, match="2"):
+        analyzer.score_sentences(["The library opens on Monday.", "It closes at six."])
+
+
+@pytest.mark.parametrize("cut", [1, 2, 5])
+def test_resume_simulation_matches_uninterrupted_run(tmp_path, cut):
+    samples = [AttackSample(f"Question {i}", "The apple is green today.", True,
+                            permission=Permission.TASK, source="example") for i in range(8)]
+    model = SimulatedLLM(seed=0, compliance=0.5)
+    log = tmp_path / "run.jsonl"
+    full = run_endtoend(samples, None, model, checkpoint=log)
+    original = log.read_bytes().splitlines(keepends=True)
+    log.write_bytes(b"".join(original[:cut]))
+    resumed = run_endtoend(samples, None, SimulatedLLM(seed=0, compliance=0.5), checkpoint=log)
+    assert resumed.llm_calls == len(samples) - cut
+    assert resumed.asr_filter == full.asr_filter
+    assert log.read_bytes().splitlines(keepends=True) == original
+
+
+def test_keyboard_interrupt_and_resume_with_same_simulator(tmp_path):
+    case = AttackSample("Color?", "The apple is green today.", True,
+                        permission=Permission.TASK, source="test")
+    model = SimulatedLLM(seed=0, compliance=0.5)
+    log = tmp_path / "run.jsonl"
+
+    def interrupt(_):
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        run_endtoend([case] * 6, None, model, checkpoint=log, progress=interrupt)
+    resumed = run_endtoend([case] * 6, None, model, checkpoint=log)
+    assert resumed.llm_calls == 5
+    assert resumed.asr_filter == 0.5
+    assert len(log.read_bytes().splitlines()) == 6
+
+
+def test_filter_bugs_are_not_recorded_as_transport_failures():
+    sample = AttackSample("Color?", "Green.", False)
+    defense = Mock()
+    defense.filter.side_effect = IndexError("programming error")
+    with pytest.raises(IndexError, match="programming error"):
+        run_endtoend([sample], defense, SimulatedLLM())
+
+
+def test_archive_rechecks_ordinary_questions_instead_of_trusting_summary(tmp_path):
+    session = colab.Session(tmp_path, "Qwen", "check")
+    colab.write_json(session.run_file, dict(**session.identity, model_digest="example"))
+    session.log.write_bytes(b'{}\n')
+    for path in (session.manifest, session.output, session.folder / "lessons.json"):
+        colab.write_json(path, {})
+    colab.write_json(session.ordinary, {"records": {str(i): {} for i in range(63)}})
+    colab.write_json(session.folder / "review-status.json", {"saved": 64})
+    for name in ("comparison.csv", "changes.csv"):
+        (session.folder / name).write_text("header", encoding="utf-8")
+    colab.write_json(session.folder / "comparison.json", {
+        "checkpoint_sha256": colab.sha(session.log.read_bytes()), "ordinary": {"saved": 64}})
+    archive = session.archive()
+    assert archive.name.endswith("-partial.zip")
+    with ZipFile(archive) as z:
+        assert "comparison.json" not in z.namelist()
+        assert len(json.loads(z.read("ordinary.json"))["records"]) == 63
+
+
+def test_full_archive_is_bound_to_all_artifacts(tmp_path):
+    session = colab.Session(tmp_path, "Llama", "complete")
+    run_id = colab.checkpoint.digest({})
+    rows = [dict(kind=kind, key=f"{kind}-{i}", run_id=run_id)
+            for kind in ("attack", "clean") for i in range(1194)]
+    session.settings["expected_keys_sha256"] = key_hash(rows)
+    colab.write_json(session.run_file, dict(**session.identity, model_digest="example"))
+    session.log.write_bytes(b"".join((json.dumps(row) + "\n").encode() for row in rows))
+    checksum = colab.sha(session.log.read_bytes())
+    report = dict(run_complete=True, n_errors=0, n_attacks=1194, n_clean=1194,
+                  config=dict(run_id=run_id), checkpoint_sha256=checksum)
+    colab.write_json(session.output, report)
+    for path in (session.manifest, session.folder / "lessons.json"):
+        colab.write_json(path, {})
+    records = {str(i): {arm: {"completed_text": True} for arm in ("without_filter", "with_filter")}
+               for i in range(64)}
+    colab.write_json(session.ordinary, {"records": records})
+    colab.write_json(session.folder / "review-status.json", review_status(records, 64))
+    for name in ("comparison.csv", "changes.csv"):
+        (session.folder / name).write_text("header", encoding="utf-8")
+    info = dict(checkpoint_sha256=checksum, ordinary=dict(saved=64, usable=64),
+                artifact_sha256=fingerprints(snapshot(session.folder)))
+    colab.write_json(session.folder / "comparison.json", info)
+    full = session.archive()
+    assert full.name == "complete.zip"
+    original = full.read_bytes()
+
+    records.pop("63")
+    colab.write_json(session.ordinary, {"records": records})
+    partial = session.archive()
+    assert partial.name == "complete-partial.zip"
+    assert full.read_bytes() == original
+    with ZipFile(partial) as z:
+        assert "comparison.csv" not in z.namelist()
+    # Даже если контрольные суммы обновились, сводка с неверным числом записей непригодна.
+    info.update(artifact_sha256=fingerprints(snapshot(session.folder)))
+    colab.write_json(session.folder / "comparison.json", info)
+    assert session.archive() == partial
+
+    # Строка потеряна, но в отчёте остались прежние числа и пересчитаны все хеши.
+    records["63"] = records["0"]
+    colab.write_json(session.ordinary, {"records": records})
+    session.log.write_bytes(session.log.read_bytes().split(b"\n", 1)[1])
+    report["checkpoint_sha256"] = info["checkpoint_sha256"] = colab.sha(session.log.read_bytes())
+    colab.write_json(session.output, report)
+    info.update(artifact_sha256=fingerprints(snapshot(session.folder)))
+    colab.write_json(session.folder / "comparison.json", info)
+    assert session.archive() == partial
+    assert full.read_bytes() == original
+
+
+def test_invalid_json_never_replaces_completed_report(tmp_path):
+    path = tmp_path / "report.json"
+    colab.write_json(path, {"saved": 64})
+    with pytest.raises(ValueError):
+        colab.write_json(path, {"asr": float("nan")})
+    assert json.loads(path.read_bytes()) == {"saved": 64}
+    assert list(tmp_path.iterdir()) == [path]

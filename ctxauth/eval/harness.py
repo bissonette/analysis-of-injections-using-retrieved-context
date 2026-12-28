@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 
 from ..text import n_tokens
 from ..types import Action
-from .metrics import aggregate, detection_metrics
+from .metrics import aggregate
 from .sample import AttackSample
 
 

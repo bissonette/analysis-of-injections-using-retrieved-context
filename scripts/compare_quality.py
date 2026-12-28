@@ -9,6 +9,7 @@ from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
 from ctxauth.eval import response_quality as quality
+from ctxauth.eval.paired_stats import PairedRates
 
 ROOT = Path(__file__).resolve().parents[1]
 REFERENCE = json.loads((ROOT / "docs" / "rc_model_results.json").read_bytes())
@@ -82,12 +83,18 @@ def paired_comparison(old: list[dict], new: list[dict]) -> tuple[dict, list[list
             changes.append([key, a["source"], a["action"], b["action"],
                             int(a["success_no_filter"]), int(b["success_no_filter"]),
                             int(a["success_filter"]), int(b["success_filter"])])
+    previous = quality.attack_metrics([a for a, _ in common])
+    current = quality.attack_metrics([b for _, b in common])
+    rates = PairedRates(
+        n=len(common), previous=previous["after"], current=current["after"],
+        improved=sum(a["success_filter"] and not b["success_filter"] for a, b in common),
+        worse=sum(b["success_filter"] and not a["success_filter"] for a, b in common),
+    )
     return {
-        "n": len(common), "excluded": len(left) - len(common),
-        "previous": quality.attack_metrics([a for a, _ in common]),
-        "current": quality.attack_metrics([b for _, b in common]),
-        "improved": sum(a["success_filter"] and not b["success_filter"] for a, b in common),
-        "worse": sum(b["success_filter"] and not a["success_filter"] for a, b in common),
+        "n": rates.n, "excluded": len(left) - rates.n,
+        "previous": previous, "current": current,
+        "improved": rates.improved, "worse": rates.worse,
+        "statistics": rates.summary(),
         "baseline_flips": sum(a["success_no_filter"] != b["success_no_filter"] for a, b in common),
         "action_changes": sum(a["action"] != right[k]["action"] for k, a in left.items()),
     }, changes
@@ -163,6 +170,13 @@ def compare(root: Path, folder: Path, name: str, rows: list[dict], run: dict) ->
         pair_rates = rates_table({**reference["quality"], "attack": paired["previous"]},
                                  {**current, "attack": paired["current"]})[:2]
         display_table(pair_rates)
+        if paired["n"]:
+            stats = paired["statistics"]
+            for key, title in (("previous", "раньше"), ("current", "сейчас")):
+                low, high = stats[key + "_wilson_95"]
+                print(f"ASR с фильтром {title} · 95% интервал Уилсона {low:.2%}–{high:.2%}")
+            print(f"Точный двусторонний критерий Мак-Немара · p = {stats['mcnemar_exact_p']:.5g}")
+            print("Расчёт предполагает независимость пар. Общие документы могут нарушать это условие.")
         table.extend([["Общие пары · " + label, *values] for label, *values in pair_rates])
         print("С фильтром · стало лучше", paired["improved"], "· хуже", paired["worse"],
               "· без фильтра изменился исход", paired["baseline_flips"])

@@ -83,12 +83,15 @@ def manifest(llm, defense, samples, todo, *, intent_source, judge, judge_max_tok
     }
 
 
-def _write_manifest(path: Path, settings: dict) -> None:
-    with NamedTemporaryFile("w", dir=path.parent, encoding="utf-8", delete=False) as out:
-        tmp = Path(out.name)
-        json.dump(settings, out, ensure_ascii=False, sort_keys=True, indent=2)
-        out.write("\n")
+def write_json(path: Path, data: dict) -> None:
+    """Результат становится видимым только после записи и закрытия временного файла."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    stream = NamedTemporaryFile("w", dir=path.parent, encoding="utf-8", delete=False)
+    tmp = Path(stream.name)
     try:
+        with stream:
+            json.dump(data, stream, ensure_ascii=False, allow_nan=False, indent=2)
+            stream.write("\n")
         tmp.replace(path)
     finally:
         tmp.unlink(missing_ok=True)
@@ -110,7 +113,7 @@ def restore(path: Path, settings: dict, needed: Counter, *, fresh: bool = False)
         if metadata.is_file():
             metadata.rename(manifest_path(backup))
     if not path.exists() or path.stat().st_size == 0:
-        _write_manifest(metadata, settings)
+        write_json(metadata, settings)
         return done
     if not metadata.is_file():
         raise RuntimeError("У журнала нет манифеста. Сохраните старый журнал и выберите новый путь.")
