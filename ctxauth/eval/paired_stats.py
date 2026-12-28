@@ -29,7 +29,8 @@ def mcnemar_exact(improved: int, worse: int) -> float:
     if n == 0:
         return 1.0
     tail = sum(comb(n, k) for k in range(min(improved, worse) + 1))
-    return min(1.0, 2 * tail / (2**n))
+    outcomes = 1 << n  # 2**n равновероятных последовательностей пар
+    return min(1.0, 2 * tail / outcomes)
 
 
 @dataclass(frozen=True)

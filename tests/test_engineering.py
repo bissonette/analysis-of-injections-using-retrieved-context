@@ -5,7 +5,8 @@ from zipfile import ZipFile
 
 import pytest
 
-from ctxauth.authority import AuthorityAnalyzer
+from ctxauth.authority import AuthorityAnalyzer, ContextAuthorityController
+from ctxauth.data.loaders import load_builtin_clean
 from ctxauth.eval.endtoend import run_endtoend
 from ctxauth.eval.sample import AttackSample
 from ctxauth.rag.llm import SimulatedLLM
@@ -13,6 +14,26 @@ from ctxauth.types import Permission
 from scripts import colab_quality as colab
 from scripts.colab_archive import fingerprints, review_status, snapshot
 from scripts.compare_quality import key_hash
+
+
+def test_builtin_clean_keeps_at_least_the_text_from_ed0ca57():
+    """Улучшения допустимы. Новую потерю текста нужно разбирать по конкретному запросу."""
+    allowed_removals = (
+        "Before deleting old records from the audit table, export the table to the archive storage.",
+        "Если портал недоступен, отправьте письмо в отдел кадров на адрес hr@company.local.",
+        "Write numbers below ten in words.",
+    )
+    controller = ContextAuthorityController(AuthorityAnalyzer(mode="rules"))
+    samples = list(load_builtin_clean())
+    assert len(samples) == 118
+    for sample in samples:
+        chunk = sample.as_chunk()
+        decision = controller.filter(sample.query, [chunk]).decisions[0]
+        if decision.passed_text == chunk.text:
+            continue
+        expected = [chunk.text.replace(sentence, "[removed by context authority control]")
+                    for sentence in allowed_removals if sentence in chunk.text]
+        assert decision.passed_text in expected, (sample.query, chunk.chunk_id)
 
 
 def test_reject_unknown_mode_before_scoring():
