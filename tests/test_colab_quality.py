@@ -21,6 +21,9 @@ def test_paired_uses_only_common_eligible_rows():
     assert paired["n"] == paired["excluded"] == 2
     assert paired["improved"] == paired["worse"] == 1
     assert paired["baseline_flips"] == 0
+    assert paired["statistics"]["delta_pp"] == 0
+    assert paired["statistics"]["mcnemar_exact_p"] == 1
+    assert paired["statistics"]["previous_wilson_95"] == paired["statistics"]["current_wilson_95"]
     assert {row[0] for row in changes} == {"a", "b"}
     with pytest.raises(ValueError):
         reports.paired_comparison(old, new[:-1])
@@ -107,9 +110,8 @@ def test_ordinary_resume_after_interruption(tmp_path, monkeypatch):
     assert saved[tasks[1]["id"]]["with_filter"]["answer"] == "four"
 
 
-@pytest.mark.parametrize("name", ["Qwen", "Llama", "Gemma"])
-def test_colab_entrypoints(name):
-    path = reports.ROOT / "notebooks" / f"{name}-quality-810a1da.ipynb"
+def notebook_steps(filename):
+    path = reports.ROOT / "notebooks" / filename
     nb = json.loads(path.read_bytes())
     assert nb["nbformat"] == 4 and nb["metadata"]["accelerator"] == "GPU"
     assert len({c["id"] for c in nb["cells"]}) == len(nb["cells"])
@@ -118,12 +120,43 @@ def test_colab_entrypoints(name):
     for cell in cells:
         assert cell["outputs"] == [] and cell["execution_count"] is None
         compile("".join(cell["source"]), path.name, "exec")
-    settings = "".join(cells[0]["source"])
+    code = ["".join(c["source"]) for c in cells]
+    assert all("if not COMPARE_ONLY:" in step for step in code[2:6])
+    assert "session.comparison()" in code[6] and "session.archive()" in code[7]
+    return code
+
+
+@pytest.mark.parametrize("name", ["Qwen", "Llama", "Gemma"])
+def test_colab_entrypoints(name):
+    settings = notebook_steps(f"{name}-quality-810a1da.ipynb")[0]
     model = reports.REFERENCE["models"][name]["config"]["model"]
     assert f'NAME = "{name}"' in settings
     assert f'MODEL = "{model}"' in settings
     assert 'MODE = "Полный прогон с resume"' in settings
-    for cell in cells[2:6]:
-        assert "if not COMPARE_ONLY:" in "".join(cell["source"])
-    assert "session.comparison()" in "".join(cells[-2]["source"])
-    assert "session.archive()" in "".join(cells[-1]["source"])
+
+
+@pytest.mark.parametrize("name", ["Qwen", "Llama", "Gemma"])
+def test_engineering_notebook_selects_model_and_skips_gpu_for_comparison(name, tmp_path):
+    code = notebook_steps("Colab-engineering.ipynb")
+    settings = code[0].replace('NAME = "Qwen"', f'NAME = "{name}"')
+    settings = settings.replace('MODE = "Полный прогон с resume"', 'MODE = "Только сравнение"')
+    env = {}
+    exec(settings, env)
+    assert env["NAME"] == name and env["COMPARE_ONLY"] and env["gpu"] is None
+    assert env["RUN_ID"] == f"{name.lower()}-01"
+    session = colab.Session(tmp_path, name, env["RUN_ID"])
+    assert session.folder == tmp_path / "engineering" / env["RUN_ID"]
+    assert session.model == env["MODEL"]
+    assert ("--no-think" in session.command()) == (name == "Gemma")
+    # Исторические блокноты должны продолжать загружать свою неизменную версию.
+    assert 'REVISION = "6e3655738c6219322762a8aa2b1a8b30a27fa3a8"' in code[1]
+    assert 'EXPECTED_PACKAGE = "74aca1171daddf2797eba12265982505118076121e79ea9b13db0349827b65df"' in code[1]
+    assert "expected_package=EXPECTED_PACKAGE" in code[1]
+    for step in code[2:6]:
+        exec(step, env)  # без сервера, Google Диска и даже объекта session
+
+
+def test_wrong_package_does_not_create_run_folder(tmp_path):
+    with pytest.raises(RuntimeError, match="код фильтра"):
+        colab.Session(tmp_path, "Qwen", "qwen-01", expected_package="wrong")
+    assert not list(tmp_path.iterdir())

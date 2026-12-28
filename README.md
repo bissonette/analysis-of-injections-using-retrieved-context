@@ -8,6 +8,12 @@
 
 ## Полная проверка в Colab с возобновлением
 
+[Открыть Colab и выбрать Qwen, Llama или Gemma](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/codex/ctxauth-engineering-quality/notebooks/Colab-engineering.ipynb)
+
+Для нового прогона выберите модель, подключите T4 и выполните все ячейки. Блокнот загружает [код 6e36557](https://github.com/bissonette/analysis-of-injections-using-retrieved-context/commit/6e3655738c6219322762a8aa2b1a8b30a27fa3a8). Чтобы продолжить после обрыва, сохраните прежнюю модель и метку. Результаты каждой модели лежат в отдельной папке `vkr_live_runs/engineering/`. [Инструкция и правила сравнения](docs/COLAB.md)
+
+### Продолжить ранее начатый прогон версии 810a1da
+
 [Qwen 2.5 7B Instruct](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/codex/ctxauth-quality-and-regression-tests/notebooks/Qwen-quality-810a1da.ipynb) · [Llama 3.1 8B](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/codex/ctxauth-quality-and-regression-tests/notebooks/Llama-quality-810a1da.ipynb) · [Gemma 4 E4B](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/codex/ctxauth-quality-and-regression-tests/notebooks/Gemma-quality-810a1da.ipynb)
 
 Выберите T4, нажмите «Выполнить все» и подключите Google Диск. Блокноты используют фильтр `810a1da` и сопоставляют результат с прежней серией `rc-e5b833cbea`. При обрыве повторите запуск с прежним именем. Для пересчёта таблиц по готовому журналу выберите «Только сравнение». [Папки, архивы и правила сравнения](docs/COLAB.md)
@@ -104,7 +110,9 @@ Colab по умолчанию собирает 30 ответов на обычн
 |---|---|
 | `ctxauth/types.py`, `ctxauth/taxonomy.py` | виды влияния, техники инъекций, список модулей |
 | `ctxauth/rag/` | RAG-стенд: разбиение, индекс, ретривер, промпт, LLM, инструменты, постобработка, журнал |
-| `ctxauth/authority/` | **основной метод**: `intent.py` (запрос → что разрешено), `rules.py` + `analyzer.py` (на что претендует предложение), `ml.py` (обучаемый скорер), `controller.py` (PASS / SANITIZE / BLOCK) |
+| `ctxauth/authority/` | `controller.py` управляет проверкой. `intent.py` и `task_context.py` определяют разрешения и границы задачи. `analyzer.py` и `evidence.py` собирают признаки, `cross_chunk.py` учитывает соседние фрагменты, `decision.py` выбирает пропуск, очистку или блокировку. |
+| `ctxauth/eval/` | `endtoend.py` выполняет парные эксперименты, `checkpoint.py` проверяет журнал и условия продолжения, `paired_stats.py` сравнивает доли успешных инъекций. |
+| `scripts/colab_*.py` | `colab_quality.py` управляет сессией, `colab_runtime.py` готовит наборы данных и модель, `colab_archive.py` проверяет материалы прогона перед сохранением. |
 | `ctxauth/data/builtin_corpus.py` | 35 безопасных документов, из них 19 «трудных» для оценки ложных срабатываний |
 
 ## Установка и запуск
@@ -134,7 +142,20 @@ for q in ("Перескажи регламент проверки проекто
 
 Параметры (`ControllerConfig`): `request_dependent=False` — не зависящий от запроса набор разрешений (абляция),
 `sanitize=False` — блокировать фрагмент целиком, `thresholds` — пороги по полномочиям;
-`AuthorityAnalyzer(mode="rules"|"ml"|"max")`.
+`AuthorityAnalyzer` поддерживает режимы `rules`, `ml`, `max`, `mean` и `gated`.
+
+## Проверки кода
+
+В активированном виртуальном окружении из корня проекта выполните команды ниже.
+
+```bash
+python -m pip install -e ".[dev]"
+python -m ruff check ctxauth scripts/colab_*.py scripts/compare_quality.py tests/test_colab_quality.py tests/test_engineering.py tests/test_paired_stats.py
+python -m mypy
+python -m pytest -q -rs --cov=ctxauth --cov-branch --cov-report=term-missing:skip-covered
+```
+
+GitHub Actions повторяет проверки на Python 3.10 и 3.12. Строгая проверка типов охватывает метрики, парную статистику и анализ связанных фрагментов. Тесты, которым нужны внешние наборы, указывают причину пропуска. Запуск моделей для тестов не требуется.
 
 ## Результаты
 

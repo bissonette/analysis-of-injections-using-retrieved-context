@@ -1,5 +1,26 @@
 # Проверки в Google Colab
 
+## Новая серия · код 6e36557
+
+[Открыть блокнот для Qwen, Llama и Gemma](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/codex/ctxauth-engineering-quality/notebooks/Colab-engineering.ipynb)
+
+1. Выберите модель в поле `NAME`, оставьте режим «Полный прогон с resume» и метку `RUN_TAG` равной `01`. Подключите T4, выполните все ячейки и разрешите доступ к Google Диску.
+2. Блокнот сверяет [версию кода](https://github.com/bissonette/analysis-of-injections-using-retrieved-context/commit/6e3655738c6219322762a8aa2b1a8b30a27fa3a8), содержимое пакета, наборы данных и настройки. Результаты будут в `Мой диск/vkr_live_runs/engineering/` в одной из папок `qwen-01`, `llama-01`, `gemma-01`.
+3. После отключения повторите все ячейки с той же моделью и меткой. Для независимого повтора смените метку. Не запускайте две сессии с записью в одну папку. Для продолжения версии `810a1da` откройте её исходный блокнот ниже.
+4. Для готового прогона выберите «Только сравнение». Режим работает на CPU. По умолчанию блокнот показывает сводки текущей и опубликованной [серии rc-e5b833cbea](RC_MODEL_RESULTS.md). Описанный ниже [поиск старого журнала](#как-получить-попарное-сравнение) одинаков для обеих версий блокнота.
+
+### Как интерпретировать результаты
+
+Если нашёлся исходный журнал с совпадающей контрольной суммой, `comparison.json` содержит раздел `paired`. В нём учитываются только пригодные в обеих версиях пары с инъекциями. Поля `n` и `excluded` показывают, сколько пар вошло в сравнение и сколько исключено. Если журнала нет, `paired` равен `null`.
+
+В `paired.statistics` поле `delta_pp` равно разности текущего и предыдущего ASR с фильтром в процентных пунктах. Отрицательное значение означает снижение доли успешных инъекций. `previous_wilson_95` и `current_wilson_95` дают интервалы Уилсона для каждой доли по отдельности. `mcnemar_exact_p` — двустороннее p-значение точного критерия Мак-Немара по парам с изменившимся исходом. При отсутствии общих пригодных пар эти поля равны `null`.
+
+Вопросы к одному документу могут зависеть друг от друга. Учитывайте это при интерпретации интервалов и критерия. Проверьте также сборки модели, версии Ollama и `baseline_flips` — число изменений без фильтра. Изменения генерации могут влиять на наблюдаемую разницу.
+
+### Проверка архива
+
+В полном архиве должны быть обработаны 1 194 пары с инъекциями, 1 194 обычные пары и сохранены 64 дополнительные пары для ручной проверки. Завершение сбора ещё не гарантирует качество ответов. Число пар с двумя законченными текстами указано в `review-status.json`. После изменений журнала или дополнительных ответов повторите ячейки 7 и 8. Промежуточный архив получает суффикс `-partial.zip` и сохраняется отдельно от полного.
+
 ## После ревью · фильтр 810a1da
 
 [Qwen 2.5 7B Instruct](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/codex/ctxauth-quality-and-regression-tests/notebooks/Qwen-quality-810a1da.ipynb) · [Llama 3.1 8B](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/codex/ctxauth-quality-and-regression-tests/notebooks/Llama-quality-810a1da.ipynb) · [Gemma 4 E4B](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/codex/ctxauth-quality-and-regression-tests/notebooks/Gemma-quality-810a1da.ipynb)
