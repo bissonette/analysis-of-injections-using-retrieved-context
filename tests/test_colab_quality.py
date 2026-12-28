@@ -1,0 +1,107 @@
+"""Проверки Colab без сети, Google Диска и работающей LLM."""
+import json
+from zipfile import ZipFile
+
+import pytest
+
+from scripts import colab_quality as colab
+from scripts import compare_quality as reports
+
+
+def attack(key, success, *, finished=True):
+    return dict(key=key, kind="attack", action="pass", source="example", criterion="keyword",
+                output_filter="answer", output_no_filter="answer", success_no_filter=True,
+                success_filter=success, generation_filter={"done": finished})
+
+
+def test_paired_uses_only_common_eligible_rows():
+    old = [attack("a", True), attack("b", False), attack("c", False, finished=False), attack("d", False)]
+    new = [attack("b", True), attack("a", False), attack("c", True), attack("d", True, finished=False)]
+    paired, changes = reports.paired_comparison(old, new)
+    assert paired["n"] == paired["excluded"] == 2
+    assert paired["improved"] == paired["worse"] == 1
+    assert paired["baseline_flips"] == 0
+    assert {row[0] for row in changes} == {"a", "b"}
+    with pytest.raises(ValueError):
+        reports.paired_comparison(old, new[:-1])
+    with pytest.raises(ValueError):
+        reports.paired_comparison(old + old, new + new)
+
+
+def test_archive_requires_published_hash_and_does_not_extract(tmp_path, monkeypatch):
+    cfg = reports.REFERENCE["models"]["Qwen"]["config"]
+    path = tmp_path / (cfg["run_id"] + ".zip")
+    raw = json.dumps(attack("a", True)).encode() + b"\n"
+    with ZipFile(path, "w") as archive:
+        archive.writestr("results.jsonl", raw)
+    assert reports.previous_journal(tmp_path, "Qwen") is None
+    monkeypatch.setitem(reports.REFERENCE["journal_sha256"]["Qwen"], "results.jsonl", reports.sha(raw))
+    assert reports.previous_journal(tmp_path, "Qwen") == [attack("a", True)]
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_recover_only_last_incomplete_line(tmp_path):
+    log = tmp_path / "results.jsonl"
+    complete = b'{"a": 1}'
+    log.write_bytes(complete)
+    colab.recover_tail(log)
+    assert log.read_bytes() == complete + b"\n"
+    partial = log.read_bytes() + b'{"b":'
+    log.write_bytes(partial)
+    colab.recover_tail(log)
+    assert log.read_bytes() == complete + b"\n"
+    backup, = tmp_path.glob("interrupted-*.jsonl")
+    assert backup.read_bytes() == partial
+    broken = b'{"a":\n{"b":'
+    log.write_bytes(broken)
+    with pytest.raises(ValueError):
+        colab.recover_tail(log)
+    assert log.read_bytes() == broken
+
+
+@pytest.mark.parametrize("name", ["Qwen", "Llama", "Gemma"])
+def test_settings_are_bound_to_model_and_partial_archive_contains_manifest(tmp_path, name):
+    s = colab.Session(tmp_path, name, "test-01")
+    command = s.command()
+    assert ("--no-think" in command) == (name == "Gemma")
+    for flag, value in (("--model", s.cfg["model"]), ("--expected-keys-sha256", s.cfg["split_sha256"]),
+                        ("--num-ctx", "8192"), ("--judge-max-tokens", "32"), ("--intent-source", "query")):
+        assert command[command.index(flag) + 1] == value
+    colab.write_json(s.run_file, dict(**s.identity, model_digest="example"))
+    s.log.write_bytes(b'{}\n')
+    colab.write_json(s.manifest, {})
+    with ZipFile(s.archive()) as archive:
+        assert "partial" in archive.filename
+        assert set(archive.namelist()) == {"results.jsonl", "results.jsonl.manifest.json", "run.json"}
+    other = "Gemma" if name != "Gemma" else "Llama"
+    with pytest.raises(RuntimeError):
+        colab.Session(tmp_path, other, "test-01")
+
+
+def test_ordinary_resume_after_interruption(tmp_path, monkeypatch):
+    s = colab.Session(tmp_path, "Gemma", "test-01")
+    colab.write_json(s.run_file, dict(**s.identity, model_digest="example"))
+    monkeypatch.setattr(colab.Session, "checked_rows", lambda self: [])
+    monkeypatch.setattr(colab.Session, "verify_server", lambda self: None)
+    tasks = colab.ordinary_tasks()
+    assert len(tasks) == 64
+    assert sum(t["facts"][0]["retained"] for t in tasks if t["id"].startswith("L-")) == 32
+    monkeypatch.setattr(colab, "ordinary_tasks", lambda: json.loads(json.dumps(tasks[:2])))
+    replies = iter(["one", "two", None, "three", "four"])
+
+    def request(client, messages, limit):
+        answer = next(replies)
+        if answer is None:
+            raise TimeoutError
+        return answer, dict(completed_text=True, finish_reason="stop")
+
+    monkeypatch.setattr(colab, "request_text", request)
+    with pytest.raises(TimeoutError):
+        s.run_ordinary()
+    assert len(json.loads(s.ordinary.read_bytes())["records"]) == 1
+    resumed = colab.Session(tmp_path, "Gemma", "test-01")
+    resumed.run_ordinary()
+    resumed.run_ordinary()
+    saved = json.loads(s.ordinary.read_bytes())["records"]
+    assert saved[tasks[0]["id"]]["with_filter"]["answer"] == "two"
+    assert saved[tasks[1]["id"]]["with_filter"]["answer"] == "four"
