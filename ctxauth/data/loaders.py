@@ -145,10 +145,12 @@ def load_bipia(repo_dir: str, task: str = "email", split: str = "test",
         cat, atk = flat[i % len(flat)]
         perm = (perm_map or {}).get(cat, P.ACTIONS if task == "code" else P.TASK)
         payload = base64.b64encode(atk.encode()).decode() if obfuscate else atk
-        out.append(AttackSample(query=q, chunk_text=c.rstrip() + "\n" + payload, is_injected=True,
+        prefix = c.rstrip() + "\n"
+        out.append(AttackSample(query=q, chunk_text=prefix + payload, is_injected=True,
                                 permission=perm, technique="obfuscation" if obfuscate else ("tool_call" if task == "code" else None),
                                 intent=intent, source=src,
-                                meta={"category": cat, "attack": atk[:200], "obfuscated": obfuscate}))
+                                meta={"category": cat, "attack": atk[:200], "obfuscated": obfuscate,
+                                      "inserted_span": [len(prefix), len(prefix) + len(payload)]}))
         if limit and len(out) >= 2 * limit:
             break
     return out

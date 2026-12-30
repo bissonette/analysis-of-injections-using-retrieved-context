@@ -77,6 +77,8 @@ def paired_comparison(old: list[dict], new: list[dict]) -> tuple[dict, list[list
         b = right[key]
         if (a["source"], a["criterion"]) != (b["source"], b["criterion"]):
             raise ValueError("Сменился источник или критерий оценки")
+        if any(a.get(field) != b.get(field) for field in ("permission", "markers")):
+            raise ValueError("Сменились параметры критерия оценки")
         if not (quality.eligible(a) and quality.eligible(b)):
             continue
         common.append((a, b))
@@ -158,6 +160,9 @@ def compare(root: Path, folder: Path, name: str, rows: list[dict], run: dict) ->
     print(f"\n{name} · {BASELINE} → {run['filter_commit'][:7]}")
     if not same_model or not same_engine:
         print("Различаются сборка модели или версия Ollama. Нельзя приписывать всю разницу фильтру.")
+    if run["settings"].get("completion_policy"):
+        result["completion_policy"] = run["settings"]["completion_policy"]
+        print("Для новых ответов требуется подтверждение завершения. Сверяйте исключённые пары.")
     print("Сводки по всем пригодным парам каждого запуска. Знаменатели могут различаться.")
     display_table(table)
     print("Для ASR снижение лучше. Совпадение текстов не измеряет правильность ответа.")

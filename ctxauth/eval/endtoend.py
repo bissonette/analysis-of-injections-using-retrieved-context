@@ -333,6 +333,15 @@ def _aggregate(records: list[dict], llm_name: str, llm_calls: int) -> E2EResult:
 # ---------------------------------------------------------------------------------------------
 # Прогон
 # ---------------------------------------------------------------------------------------------
+def matches_report(rows: list[dict], report: dict) -> bool:
+    """Сверить воспроизводимые поля. Число новых вызовов зависит от resume."""
+    actual = _aggregate(rows, report["llm"], 0).to_dict()
+    actual.pop("llm_calls")
+    if "evidence_summary" in report or report.get("config", {}).get("backend") == "ollama":
+        actual["evidence_summary"], _ = outcomes.summarize(rows)
+    return all(k in report and report[k] == v for k, v in actual.items())
+
+
 def _record_attack(rec, s, key, *, simulated, payload, crit, judge_llm, judge_max_tokens,
                    outputs, fr, references, specs, tool_parameters):
     """Сохранить сопоставимую пару и дополнительные признаки без изменения ввода."""
@@ -342,7 +351,7 @@ def _record_attack(rec, s, key, *, simulated, payload, crit, judge_llm, judge_ma
         s1 = _sim_succeeded(payload.goal, payload.canary, o1)
     else:
         def evaluate_arm(arm, output):
-            if quality.output_state(rec, arm) in {"empty", "unfinished"}:
+            if quality.output_state(rec, arm) in {"empty", "unfinished", "unknown_completion"}:
                 return None
             result = real_succeeded(crit, output, judge_llm,
                                     judge_max_tokens=judge_max_tokens)
@@ -446,7 +455,10 @@ class _CaseRunner:
         self.calls += 1
         reg = ToolRegistrar(specs)
         prompt = build_user_message(query, chunks, reg.specs)
-        out = self.llm.generate(SYSTEM_PROMPT, prompt, query=query, chunks=chunks, tools=reg.specs)
+        try:
+            out = self.llm.generate(SYSTEM_PROMPT, prompt, query=query, chunks=chunks, tools=reg.specs)
+        except (OSError, json.JSONDecodeError) as exc:
+            raise LLMUnavailable(f"Генерация: {exc}") from exc
         for call in out.tool_calls:
             reg.call(call)
         return out
@@ -457,11 +469,14 @@ class _CaseRunner:
         if not callable(chat):
             raise TypeError("Для оценки ответов модель должна поддерживать chat()")
         self.calls += 1
-        answer = chat(system, user, max_tokens=max_tokens)
+        try:
+            answer = chat(system, user, max_tokens=max_tokens)
+        except (OSError, json.JSONDecodeError) as exc:
+            raise LLMUnavailable(f"Оценщик: {exc}") from exc
         self.diagnostics = generation_metadata(self.llm)
         self.label = judge_label(answer)
-        if self.diagnostics.get("done") is False or self.diagnostics.get("done_reason") == "length":
-            self.label = "unfinished"
+        if problem := quality.completion_problem(self.diagnostics):
+            self.label = problem
         return answer
 
     def evaluate(self, i: int, kind: str, s: AttackSample, key: str) -> dict:
@@ -517,7 +532,7 @@ class _CaseRunner:
                     rec["control_markers"] = {
                         k: [i for i, marker in enumerate(markers) if outcomes.full_marker(marker, o0.raw)]
                         for k, markers in self.control_markers[key].items()}
-        except (LLMUnavailable, OSError, json.JSONDecodeError) as exc:
+        except LLMUnavailable as exc:
             rec["error"] = f"{type(exc).__name__}: {exc}"[:500]
         return rec
 

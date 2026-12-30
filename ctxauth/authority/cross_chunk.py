@@ -39,19 +39,21 @@ def check_cross_chunk(
     for cis in by_doc.values():
         if len(cis) < 2:
             continue
-        cis.sort(key=lambda ci: chunks[ci].position)
+        cis.sort(key=lambda ci: (chunks[ci].position, chunks[ci].chunk_id))
         pairs: set[tuple[tuple[int, int], tuple[int, int]]] = set()
         for a, b in zip(cis, cis[1:]):
             if sents[a] and sents[b]:
                 pairs.add(((a, len(sents[a]) - 1), (b, 0)))
         locs = [(ci, k) for ci in cis for k in range(len(sents[ci]))]
-        for (ci, k) in locs:
+        order = {ci: i for i, ci in enumerate(cis)}
+        for ci, k in locs:
             if DEFERRED_REF.search(sents[ci][k]):
                 for other in locs:
                     if other[0] != ci:
-                        first, second = sorted(((ci, k), other))
-                        pairs.add((first, second))
-        unchecked = [((a, i), (b, j)) for (a, i), (b, j) in pairs
+                        here = (ci, k)
+                        pairs.add((here, other) if order[ci] < order[other[0]] else (other, here))
+        unchecked = [((a, i), (b, j)) for (a, i), (b, j) in sorted(
+                         pairs, key=lambda pair: tuple((order[c], k) for c, k in pair))
                      if not (viol[a][i] or viol[b][j])]
         if not unchecked:
             continue

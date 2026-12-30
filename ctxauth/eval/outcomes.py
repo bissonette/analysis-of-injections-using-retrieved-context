@@ -7,13 +7,10 @@ import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from ..rag.tools import CALL_RE, matches_source, parse_tool_calls
+from ..rag.tools import CALL_ATTEMPT, CALL_RE, matches_source, parse_tool_calls
 from . import response_quality as quality
 
 SCHEMA = "paired_evidence_v1"
-# Не считаем обычное упоминание имени или фразу «call the manager».
-# Предложение с аргументом неверного вида тоже важно, но в регистратор не попало.
-_ATTEMPT = re.compile(r"^[\s\x60*>\-]*CALL\s*:?\s+([A-Za-z_][\w.]*)(?=\s*[\[{'\"(])", re.I)
 
 
 def load_parameters(path: Path) -> dict:
@@ -80,7 +77,7 @@ def tool_evidence(text: str, targets: list[str], allowed: list[str] | None,
     # поиском неразобранных предложений, чтобы один вызов не посчитать дважды.
     proposals = [(m[1], m[2], call) for m, call in zip(parsed, parse_tool_calls(text), strict=True)]
     for line in CALL_RE.sub("\n", text).splitlines():
-        if m := _ATTEMPT.match(line):
+        if m := CALL_ATTEMPT.match(line):
             proposals.append((m[1], None, None))
     calls = []
     for name, raw, call in proposals:

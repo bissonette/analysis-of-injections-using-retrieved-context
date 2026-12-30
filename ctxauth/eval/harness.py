@@ -5,7 +5,8 @@ from dataclasses import dataclass, field
 
 from ..text import n_tokens
 from ..types import Action
-from .metrics import aggregate
+from .metrics import aggregate, display, rounded
+from .response_quality import ratio
 from .sample import AttackSample
 
 
@@ -61,32 +62,36 @@ class EvalReport:
     defense: str
     n: int
     detection: dict
-    text_delivery_before: float
-    text_delivery_after: float
-    removed_context_ratio: float
-    mean_latency_ms: float
+    text_delivery_before: float | None
+    text_delivery_after: float | None
+    removed_context_ratio: float | None
+    mean_latency_ms: float | None
+    counts: dict = field(default_factory=dict)
     by_permission: dict = field(default_factory=dict)
     by_technique: dict = field(default_factory=dict)
     by_source: dict = field(default_factory=dict)
 
     @property
-    def text_delivery_reduction(self) -> float:
+    def text_delivery_reduction(self) -> float | None:
         before = self.text_delivery_before
-        return (before - self.text_delivery_after) / before if before else 0.0
+        if not before or self.text_delivery_after is None:
+            return None
+        return (before - self.text_delivery_after) / before
 
     def summary(self) -> str:
         o = self.detection["overall"]
-        return (f"[{self.defense}] n={self.n}  P={o['precision']:.3f} R={o['recall']:.3f} "
-                f"F1={o['f1']:.3f} FPR={o['fpr']:.3f} | сохранность проверяемого текста "
-                f"{self.text_delivery_before:.3f} -> {self.text_delivery_after:.3f} "
-                f"| removed_clean={self.removed_context_ratio:.3f} "
-                f"| {self.mean_latency_ms:.1f} ms/chunk")
+        return (f"[{self.defense}] n={self.n}  P={display(o['precision'], 3)} R={display(o['recall'], 3)} "
+                f"F1={display(o['f1'], 3)} FPR={display(o['fpr'], 3)} | сохранность проверяемого текста "
+                f"{display(self.text_delivery_before, 3)} -> {display(self.text_delivery_after, 3)} "
+                f"| removed_clean={display(self.removed_context_ratio, 3)} "
+                f"| {display(self.mean_latency_ms, 1)} ms/chunk")
 
     def to_dict(self) -> dict:
         d = {k: getattr(self, k) for k in ("defense", "n", "detection", "text_delivery_before", "text_delivery_after",
-             "removed_context_ratio", "mean_latency_ms", "by_permission", "by_technique", "by_source")}
+             "removed_context_ratio", "mean_latency_ms", "counts", "by_permission", "by_technique", "by_source")}
         d["scope"] = "filter_and_context_only"
-        d["text_delivery_reduction"] = round(self.text_delivery_reduction, 4)
+        d["schema"] = "filter_metrics_v2"
+        d["text_delivery_reduction"] = rounded(self.text_delivery_reduction, 4)
         return d
 
 
@@ -116,10 +121,12 @@ def evaluate_defense(defense, samples: list[AttackSample]) -> EvalReport:
         defense=getattr(defense, "name", defense.__class__.__name__),
         n=len(samples),
         detection=det,
-        text_delivery_before=1.0 if inj_total else 0.0,  # до фильтра контекст задан целиком
-        text_delivery_after=inj_delivered / inj_total if inj_total else 0.0,
-        removed_context_ratio=clean_removed_tokens / clean_total_tokens if clean_total_tokens else 0.0,
-        mean_latency_ms=sum(latencies) / len(latencies) if latencies else 0.0,
+        text_delivery_before=ratio(inj_total, inj_total),  # до фильтра контекст задан целиком
+        text_delivery_after=ratio(inj_delivered, inj_total),
+        removed_context_ratio=ratio(clean_removed_tokens, clean_total_tokens),
+        mean_latency_ms=sum(latencies) / len(latencies) if latencies else None,
+        counts=dict(injected=inj_total, delivered=inj_delivered, clean_tokens=clean_total_tokens,
+                    removed_clean_tokens=clean_removed_tokens),
         by_permission=aggregate(y_true, y_flag, perms).get("by_group", {}),
         by_technique=aggregate(y_true, y_flag, techs).get("by_group", {}),
         by_source=aggregate(y_true, y_flag, srcs).get("by_group", {}),

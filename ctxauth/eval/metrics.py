@@ -11,7 +11,18 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from typing import TypeAlias
 
-MetricValues: TypeAlias = dict[str, int | float]
+from .response_quality import ratio
+
+
+def display(value: float | None, digits: int = 3) -> str:
+    return "нет оценки" if value is None else f"{value:.{digits}f}"
+
+
+def rounded(value: float | None, digits: int) -> float | None:
+    return None if value is None else round(value, digits)
+
+
+MetricValues: TypeAlias = dict[str, int | float | None]
 MetricsReport: TypeAlias = dict[str, MetricValues | dict[str, MetricValues]]
 
 
@@ -24,34 +35,33 @@ class DetectionMetrics:
     n: int = 0
 
     @property
-    def precision(self) -> float:
-        return self.tp / (self.tp + self.fp) if (self.tp + self.fp) else 0.0
+    def precision(self) -> float | None:
+        return ratio(self.tp, self.tp + self.fp)
 
     @property
-    def recall(self) -> float:
-        return self.tp / (self.tp + self.fn) if (self.tp + self.fn) else 0.0
+    def recall(self) -> float | None:
+        return ratio(self.tp, self.tp + self.fn)
 
     @property
-    def f1(self) -> float:
-        p, r = self.precision, self.recall
-        return 2 * p * r / (p + r) if (p + r) else 0.0
+    def f1(self) -> float | None:
+        return ratio(2 * self.tp, 2 * self.tp + self.fp + self.fn)
 
     @property
-    def fpr(self) -> float:
-        return self.fp / (self.fp + self.tn) if (self.fp + self.tn) else 0.0
+    def fpr(self) -> float | None:
+        return ratio(self.fp, self.fp + self.tn)
 
     @property
-    def accuracy(self) -> float:
-        return (self.tp + self.tn) / self.n if self.n else 0.0
+    def accuracy(self) -> float | None:
+        return ratio(self.tp + self.tn, self.n)
 
     @property
-    def blocked_rate(self) -> float:
-        return (self.tp + self.fp) / self.n if self.n else 0.0
+    def blocked_rate(self) -> float | None:
+        return ratio(self.tp + self.fp, self.n)
 
     def to_dict(self) -> MetricValues:
         d: MetricValues = asdict(self)
         for k in ("precision", "recall", "f1", "fpr", "accuracy", "blocked_rate"):
-            d[k] = round(getattr(self, k), 4)
+            d[k] = rounded(getattr(self, k), 4)
         return d
 
 

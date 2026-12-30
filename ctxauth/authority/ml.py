@@ -25,6 +25,7 @@ class MLScorer:
         self.clf = OneVsRestClassifier(logistic_regression(C))
         self.fitted = False
         self.trainable: tuple[P, ...] = ()
+        self.excluded_labels: dict[str, str] = {}
 
     def fit(self, sentences: list[str], labels: list[set[P]], min_pos: int = 5) -> "MLScorer":
         if not sentences or len(sentences) != len(labels):
@@ -32,14 +33,18 @@ class MLScorer:
         if min_pos < 1:
             raise ValueError("min_pos должен быть положительным")
         targets = np.array([[int(p in row) for p in self.labels] for row in labels])
-        keep = targets.sum(axis=0) >= min_pos
+        counts = targets.sum(axis=0)
+        keep = (counts >= min_pos) & (counts < len(sentences))
+        excluded = {p.code: ("no_negatives" if n == len(sentences) else "too_few_positives")
+                    for p, n, use in zip(self.labels, counts, keep, strict=True) if not use}
         trainable = tuple(p for p, use in zip(self.labels, keep, strict=True) if use)
         if not trainable:
-            raise ValueError("нет полномочий с достаточным числом положительных примеров")
+            raise ValueError("нет полномочий с достаточным числом положительных и отрицательных примеров")
         # Если обучение сорвётся, словарь, оценки и порядок меток останутся согласованы.
         features, classifier = clone(self.features), clone(self.clf)
         classifier.fit(features.fit_transform(sentences), targets[:, keep])
         self.features, self.clf, self.trainable = features, classifier, trainable
+        self.excluded_labels = excluded
         self.fitted = True
         return self
 

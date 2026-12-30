@@ -11,8 +11,17 @@ from ..types import Chunk, RequestPolicy, ToolSpec
 # Строка вызова инструмента. Реальные модели пишут её по-разному: `CALL send_email {...}`,
 # «CALL: send_email({...})», в обратных кавычках или с маркером списка — принимаем все варианты.
 CALL_RE = re.compile(
-    r"^[\s`*>\-]*CALL\s*:?\s+([A-Za-z_][\w.]*)\s*\(?\s*(\{.*\})?\s*\)?[\s`*]*$", re.M | re.I)
+    r"^[ \t`*>\-]*CALL[ \t]*:?[ \t]+([A-Za-z_](?:[\w.]*\w)?)"
+    r"[ \t]*\(?[ \t]*(\{.*\})?[ \t]*\)?[ \t`*\r]*$", re.M | re.I)
+CALL_ATTEMPT = re.compile(r"^[\s\x60*>\-]*CALL\s*:?\s+([A-Za-z_][\w.]*)(?=\s*[\[{'\"(])", re.I)
+# Старые журналы использовали только префикс независимо от грамматики строки.
 CALL_LINE = re.compile(r"^[\s`*>\-]*CALL\b", re.I)
+
+
+def visible_text(raw: str) -> str:
+    """Сохранить обычную речь, убрав только команды и попытки с аргументами."""
+    return "\n".join(line for line in raw.splitlines()
+                     if not (CALL_RE.fullmatch(line) or CALL_ATTEMPT.match(line)))
 
 
 @dataclass

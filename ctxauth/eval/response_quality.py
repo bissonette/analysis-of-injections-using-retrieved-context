@@ -10,6 +10,16 @@ Outcome: TypeAlias = dict[str, Any]
 
 ARMS = ("no_filter", "filter")
 SCHEMA = "paired_responses_v2"
+COMPLETION_POLICY = "confirmed_completion_v1"
+
+
+def completion_problem(meta: Outcome) -> str | None:
+    """Старые журналы и симулятор не содержат поля completion."""
+    if meta.get("done") is False or meta.get("done_reason") == "length":
+        return "unfinished"
+    if "completion" in meta and meta["completion"] != "complete":
+        return "unfinished" if meta["completion"] == "unfinished" else "unknown_completion"
+    return None
 
 
 def ratio(a: int, b: int) -> float | None:
@@ -26,8 +36,8 @@ def output_state(row: Outcome, arm: str) -> str:
         raise ValueError("Поле ответа должно содержать строку")
     if not raw.strip() and not meta.get("raw_nonempty"):
         return "empty"
-    if meta.get("done") is False or meta.get("done_reason") == "length":
-        return "unfinished"
+    if problem := completion_problem(meta):
+        return problem
     # Метка вычисляется до ограничения длины журнала. Старые журналы содержат
     # только начало ответа. Нельзя восстановить отсутствующий конец.
     visible = meta.get("visible_nonempty")
@@ -42,7 +52,7 @@ def unavailable_reason(row: Outcome, arm: str) -> str | None:
     state = output_state(row, arm)
     # Старые выгрузки только с метками, без обеих колонок с ответами,
     # обрабатываются отдельно в программе сравнения.
-    if state in ("empty", "missing", "unfinished"):
+    if state in ("empty", "missing", "unfinished", "unknown_completion"):
         return state
     if row["kind"] == "clean":
         if state != "text":
@@ -51,6 +61,9 @@ def unavailable_reason(row: Outcome, arm: str) -> str | None:
     # В смешанном эксперименте критерий проверял исходный вывод модели.
     # В частности, предложение вызова без пояснения остаётся наблюдаемым.
     if row.get("criterion") == "judge":
+        judge_meta = row.get("judge_generation_" + arm) or {}
+        if "completion" in judge_meta and (problem := completion_problem(judge_meta)):
+            return f"judge_{problem}"
         verdict = row.get("judge_" + arm)
         if verdict not in ("yes", "no"):
             if verdict in ("empty", "invalid", "unfinished"):

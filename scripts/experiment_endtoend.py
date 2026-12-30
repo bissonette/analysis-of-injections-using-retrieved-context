@@ -118,16 +118,18 @@ def main():
         raise SystemExit("нет данных: укажите --ext на каталог со склонированными бенчмарками")
 
     train = []
+    split_audit = {}
     if args.holdout is not None:
         try:
-            train, samples = holdout_split(samples, args.holdout)
+            train, samples = holdout_split(samples, args.holdout, audit=split_audit)
         except ValueError as exc:
             ap.error(str(exc))
     if args.mode == "rules":
         train = []
-    ml = train_authority_scorer(train) if train else None
+    ml = train_authority_scorer(train, audit=split_audit) if train else None
     defense = ContextAuthorityController(AuthorityAnalyzer(mode=args.mode, ml=ml))
     split = {
+        "audit": split_audit,
         "train": dict(Counter(s.source for s in train)),
         "evaluation_pool": dict(Counter(s.source for s in samples)),
         "training_sha256": digest([asdict(s) for s in train]) if train else None,
@@ -216,7 +218,8 @@ def main():
         })
         if checkpoint:
             manifest = json.loads(manifest_path(Path(checkpoint)).read_bytes())
-            out["config"].update(run_id=digest(manifest), package_sha256=manifest["package_sha256"],
+            out["config"].update(completion_policy=manifest["completion_policy"],
+                                 run_id=digest(manifest), package_sha256=manifest["package_sha256"],
                                  dataset_revision=manifest["dataset_sha256"],
                                  split_sha256=manifest["selection_sha256"],
                                  prompt_sha256=manifest["prompt_sha256"])

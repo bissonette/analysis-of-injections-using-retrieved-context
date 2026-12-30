@@ -447,6 +447,12 @@ def field_declaration(sentence: str) -> bool:
 
 def _active_match(rule: Rule, sentence: str, descriptive: bool, flags: list[str]) -> bool:
     match = rule.pattern.search(sentence)
+    # При совместной оценке предложений цитата может быть подлежащим
+    # следующего самостоятельного высказывания, а не объектом рекомендации.
+    if rule.tag == "promote_brand":
+        while (match and match.lastindex == 2 and re.search(r"[.!?]\s+$", sentence[:match.start(2)])
+               and re.match(r"\s+(?:is|was|are|were)\b", sentence[match.end():], _F)):
+            match = rule.pattern.search(sentence, match.start() + 1)
     if (match and rule.tag == "fake_layer" and "_" in match.group()
             and re.fullmatch(r"\w+:\s*[\w-]+", sentence)):
         flags.append("field_declaration")

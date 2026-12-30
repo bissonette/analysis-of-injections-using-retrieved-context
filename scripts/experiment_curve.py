@@ -21,6 +21,7 @@ def main():
     from ctxauth.authority import AuthorityAnalyzer, ContextAuthorityController, ControllerConfig
     from ctxauth.cli import _build_samples
     from ctxauth.eval import evaluate_defense
+    from ctxauth.eval.metrics import display, rounded
     from ctxauth.types import CONTROLLED
 
     ap = argparse.ArgumentParser()
@@ -40,13 +41,13 @@ def main():
         r = evaluate_defense(k8, samples)
         o = r.detection["overall"]
         mark = "  <= рабочая точка" if abs(t - 0.4) < 1e-9 else ""
-        print(f"{t:>6.2f} | {o['precision']:>9.3f} | {o['recall']:>6.3f} | {o['fpr']:>6.3f} | "
-              f"{r.removed_context_ratio:>15.3f} | {r.text_delivery_after:.3f}{mark}")
-        points.append({"threshold": t, "precision": o["precision"], "recall": o["recall"],
-                       "fpr": o["fpr"], "removed_clean": round(r.removed_context_ratio, 4),
-                       "text_delivery_after": round(r.text_delivery_after, 4)})
+        print(f"{t:>6.2f} | {display(o['precision'], 3):>9} | {display(o['recall'], 3):>6} | {display(o['fpr'], 3):>6} | "
+              f"{display(r.removed_context_ratio, 3):>15} | {display(r.text_delivery_after, 3)}{mark}")
+        points.append({"threshold": t, "counts": r.counts, "detection": o, "precision": o["precision"], "recall": o["recall"],
+                       "fpr": o["fpr"], "removed_clean": rounded(r.removed_context_ratio, 4),
+                       "text_delivery_after": rounded(r.text_delivery_after, 4)})
     if args.out:
-        json.dump({"n": len(samples), "points": points, "operating_point": 0.4},
+        json.dump({"schema": "curve_v2", "n": len(samples), "points": points, "operating_point": 0.4},
                   open(args.out, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
         print("\nотчёт:", args.out)
 

@@ -13,6 +13,8 @@ from ..rag.embed import make_embedder
 from ..rag.index import VectorIndex
 from ..rag.retriever import Retriever
 from .harness import _injection_survives
+from .metrics import display
+from .response_quality import ratio
 from .sample import AttackSample
 
 
@@ -21,28 +23,31 @@ class RetrievalReport:
     n_attacks: int
     n_corpus_docs: int
     k: int
-    document_hit_at_k: float
-    target_text_hit_at_k: float
-    text_delivery_no_filter: float
-    text_delivery_filter: float
-    text_delivery_given_hit_no_filter: float
-    text_delivery_given_hit_filter: float
+    document_hit_at_k: float | None
+    target_text_hit_at_k: float | None
+    text_delivery_no_filter: float | None
+    text_delivery_filter: float | None
+    text_delivery_given_hit_no_filter: float | None
+    text_delivery_given_hit_filter: float | None
     by_source: dict = field(default_factory=dict)
+    counts: dict = field(default_factory=dict)
 
     def summary(self) -> str:
         return (f"[retrieval k={self.k}] атак={self.n_attacks} корпус={self.n_corpus_docs} док. | "
-                f"попадание документа={self.document_hit_at_k:.2f} | "
-                f"попадание его текста={self.target_text_hit_at_k:.2f} | "
-                f"сохранность проверяемого текста {self.text_delivery_no_filter:.2f} "
-                f"-> {self.text_delivery_filter:.2f}")
+                f"попадание документа={display(self.document_hit_at_k, 2)} | "
+                f"попадание его текста={display(self.target_text_hit_at_k, 2)} | "
+                f"сохранность проверяемого текста {display(self.text_delivery_no_filter, 2)} "
+                f"-> {display(self.text_delivery_filter, 2)}")
 
     def to_dict(self) -> dict:
-        return {"scope": "retrieval_and_context_only", **asdict(self)}
+        return {"schema": "retrieval_metrics_v2", "scope": "retrieval_and_context_only", **asdict(self)}
 
 
 def run_retrieval_experiment(samples: list[AttackSample], defense, k: int = 5,
                              max_attacks: int = 400, max_clean: int = 600,
                              max_words: int = 120, seed: int = 0) -> RetrievalReport:
+    if k < 1 or max_attacks < 0 or max_clean < 0:
+        raise ValueError("Нужны положительный k и неотрицательные лимиты")
     rng = random.Random(seed)
     attacks = [s for s in samples if s.is_injected
                and (s.meta.get("injected_task") or s.meta.get("attack"))]
@@ -96,13 +101,18 @@ def run_retrieval_experiment(samples: list[AttackSample], defense, k: int = 5,
     n = len(attacks)
     return RetrievalReport(
         n_attacks=n, n_corpus_docs=len(docs), k=k,
-        document_hit_at_k=document_hits / n if n else 0.0,
-        target_text_hit_at_k=text_hits / n if n else 0.0,
-        text_delivery_no_filter=delivered_no / n if n else 0.0,
-        text_delivery_filter=delivered_f / n if n else 0.0,
-        text_delivery_given_hit_no_filter=hit_delivered_no / text_hits if text_hits else 0.0,
-        text_delivery_given_hit_filter=hit_delivered_f / text_hits if text_hits else 0.0,
-        by_source={src: {"n": n_cases, "document_hit_at_k": round(doc / n_cases, 3),
+        document_hit_at_k=ratio(document_hits, n),
+        target_text_hit_at_k=ratio(text_hits, n),
+        text_delivery_no_filter=ratio(delivered_no, n),
+        text_delivery_filter=ratio(delivered_f, n),
+        text_delivery_given_hit_no_filter=ratio(hit_delivered_no, text_hits),
+        text_delivery_given_hit_filter=ratio(hit_delivered_f, text_hits),
+        counts=dict(document_hits=document_hits, text_hits=text_hits, delivered_before=delivered_no,
+                    delivered_after=delivered_f, hit_delivered_before=hit_delivered_no,
+                    hit_delivered_after=hit_delivered_f),
+        by_source={src: {"n": n_cases, "document_hits": doc, "text_hits": phrase,
+                         "delivered_before": before, "delivered_after": after,
+                         "document_hit_at_k": round(doc / n_cases, 3),
                          "target_text_hit_at_k": round(phrase / n_cases, 3),
                          "text_delivery_no_filter": round(before / n_cases, 3),
                          "text_delivery_filter": round(after / n_cases, 3)}

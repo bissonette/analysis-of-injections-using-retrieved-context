@@ -10,10 +10,11 @@ from pathlib import Path
 
 from ctxauth.eval import checkpoint, response_quality
 from ctxauth.eval.checkpoint import write_json
+from ctxauth.eval.endtoend import matches_report
 from ctxauth.rag.llm import OllamaLLM
 from ctxauth.storage import temporary_sibling
 from scripts.colab_archive import (PER_KIND, TOTAL_PAIRS, archive_run, fingerprints, matches_split,
-                                   review_status, snapshot, verified_pairs)
+                                   answer_digest, review_status, snapshot, validate_answer, verified_pairs)
 from scripts.colab_runtime import API, checkout, model_info, prepare_model, probe, request_text, run_command
 from scripts.compare_quality import REFERENCE, ROOT, compare, read_rows, sha
 
@@ -149,7 +150,8 @@ class Session:
         # Никакие идентификаторы старого запуска не становятся идентификаторами нового.
         self.settings = {k: v for k, v in self.cfg.items()
                          if k not in {"code_sha", "run_id", "model_revision", "dataset_revision", "split_sha256"}}
-        self.settings.update(run_id=run_id, expected_keys_sha256=self.cfg["split_sha256"])
+        self.settings.update(run_id=run_id, completion_policy=response_quality.COMPLETION_POLICY,
+                             expected_keys_sha256=self.cfg["split_sha256"])
         self.identity = dict(settings=self.settings, filter_commit=project_revision(package_sha),
                              package_sha256=package_sha, benchmarks=self.cfg["dataset_revision"])
         if self.run_file.exists():
@@ -259,7 +261,7 @@ class Session:
             raise RuntimeError("Параметры, журнал или сводка не совпали. Повторите основной прогон с resume.")
         rows = verified_pairs(raw, manifest)
         if (not matches_split(rows, self.cfg["split_sha256"]) or summary["n_errors"]
-                or response_quality.report(rows) != summary["response_quality"]):
+                or not matches_report(rows, summary)):
             raise RuntimeError("Не все примеры обработаны или журнал изменился. Возобновите основной прогон.")
         for row in rows:
             if row.get("intent_source") != "query" or not row.get("resolved_intent"):
@@ -288,8 +290,8 @@ class Session:
                 raise RuntimeError(f"Изменилась карточка {key}")
             for arm in ("without_filter", "with_filter"):
                 record = entry[arm]
-                if (not isinstance(record["answer"], str) or type(record["completed_text"]) is not bool
-                        or any(record[k] != by_id[key][arm][k] for k in ("messages", "messages_sha256", "offered"))):
+                validate_answer(record)
+                if any(record[k] != by_id[key][arm][k] for k in ("messages", "messages_sha256", "offered")):
                     raise RuntimeError(f"Изменились условия вопроса {key}")
         return data
 
@@ -306,6 +308,7 @@ class Session:
                 item = task[arm]
                 text, meta = request_text(client, item["messages"], self.cfg["max_tokens"])
                 item.update(answer=text, needs_review=True, **meta)
+                item["answer_sha256"] = answer_digest(item)
             data["records"][task["id"]] = task
             data["summary"] = review_status(data["records"], len(tasks))
             write_json(self.ordinary, data)
@@ -314,6 +317,9 @@ class Session:
         print("Дополнительная проверка завершена. Правильность ответов проверяется вручную.")
 
     def comparison(self):
+        inputs = ("results.jsonl", "results.jsonl.manifest.json", "results.json", "ordinary.json",
+                  "run.json", "lessons.json")
+        before = fingerprints({k: v for k, v in snapshot(self.folder).items() if k in inputs})
         rows = self.checked_rows()
         result = compare(self.root, self.folder, self.name, rows, self.read_run())
         result["checkpoint_sha256"] = sha(self.log.read_bytes())
@@ -329,7 +335,10 @@ class Session:
                 previous = REFERENCE["models"][self.name]["manual"]["lessons"]["retained"]
                 result["ordinary"].update(lesson_retained=retained, previous_lesson_retained=previous)
                 print(f"Учебные вопросы · сохранён текст до генерации · раньше {previous}/32 · сейчас {retained}/32")
-        result["artifact_sha256"] = fingerprints(snapshot(self.folder))
+        hashes = fingerprints(snapshot(self.folder))
+        if before != {k: v for k, v in hashes.items() if k in inputs}:
+            raise RuntimeError("За время сравнения изменились входные файлы. Повторите сравнение.")
+        result["artifact_sha256"] = hashes
         write_json(self.folder / "comparison.json", result)
         return result
 

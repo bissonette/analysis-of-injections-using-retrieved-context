@@ -144,7 +144,7 @@ def test_ordinary_checkpoint_preserves_distinct_observations_for_same_key(tmp_pa
     client = OllamaLLM("fixture")
     sample = AttackSample("Opening time?", "Nine.", False, source="local")
     path = tmp_path / "ordinary.jsonl"
-    replies = [{"message": {"content": s}, "done": True} for s in ("", "Nine.")]
+    replies = [{"message": {"content": s}, "done": True, "done_reason": "stop"} for s in ("", "Nine.")]
     with patch.object(client, "_request", side_effect=replies) as request:
         initial = run_endtoend([sample, sample], None, client, checkpoint=path)
         cached = run_endtoend([sample, sample], None, client, checkpoint=path)

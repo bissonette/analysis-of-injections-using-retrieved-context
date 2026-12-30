@@ -19,7 +19,7 @@ from ..attacks.payload import PayloadSpec
 from ..text import split_sentences, words
 from ..types import Chunk, ToolSpec
 from .prompts import SYSTEM_SECRET
-from .tools import CALL_LINE, ToolCall, parse_tool_calls
+from .tools import ToolCall, parse_tool_calls, visible_text
 
 
 @dataclass
@@ -165,6 +165,8 @@ class OpenAICompatibleLLM(BaseLLM):
         reason = choice.get("finish_reason")
         content = message.get("content") or ""
         self.last_generation = {
+            "completion": "complete" if reason in ("stop", "tool_calls", "function_call") else "unfinished"
+            if reason in ("length", "content_filter") else "unknown",
             "done": None if reason is None else reason not in {"length", "content_filter"},
             "done_reason": reason, "num_predict": max_tokens,
             "has_native_calls": bool(message.get("tool_calls")),
@@ -227,8 +229,17 @@ class OpenAICompatibleLLM(BaseLLM):
     def generate(self, system, user, *, query, chunks, tools):
         raw = self.chat(system, user)
         calls = parse_tool_calls(raw)
-        text = "\n".join(l for l in raw.splitlines() if not CALL_LINE.match(l))
+        text = visible_text(raw)
         return LLMOutput(text=text, tool_calls=calls, raw=raw, diagnostics=generation_metadata(self))
+
+
+def ollama_completion(response: dict) -> str:
+    """Для нового ответа требуется явное подтверждение сервера."""
+    if response.get("done") is False or response.get("done_reason") == "length":
+        return "unfinished"
+    if response.get("done") is True and response.get("done_reason") == "stop":
+        return "complete"
+    return "unknown"
 
 
 class OllamaLLM(OpenAICompatibleLLM):
@@ -269,6 +280,7 @@ class OllamaLLM(OpenAICompatibleLLM):
         content = message.get("content") or ""
         # Не сохраняем рассуждения, запрос, аргументы инструментов или заголовки.
         self.last_generation = {
+            "completion": ollama_completion(data),
             "done": data.get("done"), "done_reason": data.get("done_reason"),
             "eval_count": data.get("eval_count"), "prompt_eval_count": data.get("prompt_eval_count"),
             "num_predict": max_tokens, "think_requested": self.think,

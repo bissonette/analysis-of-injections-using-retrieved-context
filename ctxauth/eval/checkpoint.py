@@ -80,6 +80,7 @@ def manifest(llm: object, defense: object, samples: list[AttackSample], todo: li
     model.update(type=_type_name(llm), endpoint_hash=digest(getattr(llm, "base_url", None)))
     return {
         "schema": response_quality.SCHEMA, "package_sha256": package_digest(),
+        "completion_policy": response_quality.COMPLETION_POLICY,
         "journal_version": JOURNAL_VERSION, "case_count": len(todo),
         "model": model, "filter": _filter_id(defense),
         "intent_source": intent_source, "seed": seed,
@@ -117,6 +118,7 @@ def verified_rows(lines: Iterable[bytes], run_id: str, count: int, *,
                   keys: Sequence[str] | None = None) -> dict[int, Record]:
     """Декодировать до запуска модели. Для каждой позиции допускается один успешный результат."""
     done: dict[int, Record] = {}
+    seen: dict[int, str] = {}
     for number, line in enumerate(lines, 1):
         if not line.strip():
             continue
@@ -140,6 +142,8 @@ def verified_rows(lines: Iterable[bytes], run_id: str, count: int, *,
         if (not isinstance(key, str) or row.get("kind") != key.partition(":")[0]
                 or (keys is not None and key != keys[index])):
             raise JournalError(f"Неверный пример в строке {number} журнала")
+        if seen.setdefault(index, key) != key:
+            raise JournalError(f"Изменён ключ при повторе позиции {index}")
         if index in done:
             raise JournalError(f"Лишние примеры в журнале. Повтор готового результата в строке {number}")
         if not row.get("error"):

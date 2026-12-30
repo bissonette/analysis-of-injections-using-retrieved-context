@@ -76,7 +76,7 @@ def cmd_eval(args):
                 ContextAuthorityController(AuthorityAnalyzer(mode="rules"))]
     if args.holdout is not None:
         try:
-            train, samples = holdout_split(samples, args.holdout, disjoint_text=False)
+            train, samples = holdout_split(samples, args.holdout)
         except ValueError as exc:
             raise SystemExit(str(exc)) from exc
         defenses.append(train_binary_detector(train))

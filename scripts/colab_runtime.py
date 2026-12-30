@@ -11,8 +11,8 @@ import time
 import urllib.request
 from pathlib import Path
 
-from ctxauth.rag.llm import OllamaLLM
-from ctxauth.rag.tools import CALL_LINE
+from ctxauth.rag.llm import OllamaLLM, ollama_completion
+from ctxauth.rag.tools import visible_text
 from scripts.compare_quality import REFERENCE, ROOT
 
 API = "http://127.0.0.1:11434"
@@ -152,10 +152,10 @@ def request_text(client: OllamaLLM, messages: list[dict], limit: int):
     if client.think is False and (message.get("thinking") or "").strip():
         raise RuntimeError("Включены рассуждения, хотя задано think=False")
     text = message.get("content") or ""
-    visible = any(line.strip() and not CALL_LINE.match(line) for line in text.splitlines())
-    complete = bool(visible and response.get("done") and response.get("done_reason") == "stop"
+    complete = bool(visible_text(text).strip() and ollama_completion(response) == "complete"
                     and not message.get("tool_calls"))
     return text, dict(completed_text=complete, finish_reason=response.get("done_reason"),
+                      generation_done=response.get("done"), has_native_calls=bool(message.get("tool_calls")),
                       response_tokens=response.get("eval_count"))
 
 

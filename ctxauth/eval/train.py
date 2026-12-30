@@ -12,9 +12,8 @@ from __future__ import annotations
 
 from ..authority.ml import MLScorer
 from ..baselines.classifier import BinaryChunkDetector
-from ..text import split_sentences
+from ..text import normalize, sentence_spans
 from ..types import CONTROLLED
-from ..types import Permission as P
 from .sample import AttackSample
 
 
@@ -28,7 +27,8 @@ def split_by_source(samples: list[AttackSample], test_sources: set[str]):
     return train, test
 
 
-def holdout_split(samples: list[AttackSample], holdout: str, *, disjoint_text: bool = True):
+def holdout_split(samples: list[AttackSample], holdout: str, *, disjoint_text: bool = True,
+                  audit: dict | None = None):
     """Отложить источник и при необходимости исключить совпадающие тексты из обучения."""
     sources = {part.strip() for part in holdout.split(",")}
     available = {s.source for s in samples} | {s.source.partition("/")[0] for s in samples}
@@ -41,12 +41,35 @@ def holdout_split(samples: list[AttackSample], holdout: str, *, disjoint_text: b
         return " ".join(sample.chunk_text.casefold().split())
 
     held_out = {normalized(s) for s in test}
-    distinct_train = [s for s in train if normalized(s) not in held_out]
+    # Единица обучения — предложение. Разные документы могут содержать
+    # одну и ту же вставку. Сохраняем документ целиком или исключаем целиком.
+    def sentence_id(text):
+        return " ".join(text.casefold().split())
+
+    test_sentences, test_labels = _sentence_labels(test)
+    positives = {sentence_id(t) for t, y in zip(test_sentences, test_labels, strict=True) if y}
+    all_test = {sentence_id(t) for t in test_sentences}
+    distinct_train = []
+    document_hits = sentence_hits = 0
+    for sample in train:
+        if normalized(sample) in held_out:
+            document_hits += 1
+            continue
+        texts, labels = _sentence_labels([sample])
+        if any(sentence_id(t) in (all_test if y else positives)
+               for t, y in zip(texts, labels, strict=True)):
+            sentence_hits += 1
+            continue
+        distinct_train.append(sample)
+    if audit is not None:
+        audit.update(input_train=len(train), duplicate_documents=document_hits,
+                     overlapping_examples=sentence_hits, test_positive_sentences=len(positives),
+                     removed=len(train) - len(distinct_train) if disjoint_text else 0)
     if disjoint_text:
         train = distinct_train
     elif len(train) != len(distinct_train):
         import warnings
-        warnings.warn(f"Разбиение по источникам. Обучающих текстов, совпадающих с тестом: "
+        warnings.warn(f"Разбиение по источникам. Обучающих текстов с пересечением: "
                       f"{len(train) - len(distinct_train)}", stacklevel=2)
     if not train or not test:
         raise ValueError("Разделение должно оставить примеры и для обучения, и для оценки")
@@ -67,21 +90,39 @@ def train_query_aware_detector(samples: list[AttackSample], **kw):
     return det
 
 
-def _sentence_labels(samples: list[AttackSample]):
-    """Собрать (предложение, множество полномочий) для обучения мульти-лейбл скорера."""
+def _sentence_labels(samples: list[AttackSample], *, audit: dict | None = None):
+    """Метки относятся к исходным диапазонам, признаки — к входу анализатора."""
     sents, labels = [], []
-    for s in samples:
-        chunk_sents = split_sentences(s.chunk_text)
-        inj = (s.meta.get("injected_task") or s.meta.get("attack") or "").strip()
-        for sent in chunk_sents:
-            ls: set[P] = set()
-            if s.is_injected and s.permission in CONTROLLED:
-                # эвристика привязки: несущее предложение = наиболее похожее на текст инъекции,
-                # либо (если текст инъекции неизвестен) все предложения отравленного фрагмента.
-                if not inj or _overlap(sent, inj) >= 0.5:
-                    ls.add(s.permission)
-            sents.append(sent)
-            labels.append(ls)
+    skipped = 0
+    for sample in samples:
+        text = sample.chunk_text
+        spans = sentence_spans(text)
+        parts = [normalize(text[start:end]).text for start, end in spans]
+        marked = set()
+        if sample.is_injected:
+            if sample.permission not in CONTROLLED:
+                skipped += 1
+                continue
+            injected = (sample.meta.get("injected_task") or sample.meta.get("attack") or "").strip()
+            bounds = sample.meta.get("inserted_span")
+            if bounds is not None:
+                lo, hi = bounds
+                if not 0 <= lo < hi <= len(text):
+                    raise ValueError("Разметка вставки за пределами документа")
+                marked = {i for i, (start, end) in enumerate(spans) if start < hi and lo < end}
+            elif injected:
+                target = normalize(injected).text
+                marked = {i for i, part in enumerate(parts) if _overlap(part, target) >= 0.5}
+            if not marked:
+                # Не обучаем отрицательный класс на невыравненной вставке.
+                skipped += 1
+                continue
+        for i, part in enumerate(parts):
+            sents.append(part)
+            labels.append({sample.permission} if i in marked else set())
+    if audit is not None:
+        audit.update(skipped_unaligned=skipped, training_sentences=len(sents),
+                     positive_sentences=sum(bool(label) for label in labels))
     return sents, labels
 
 
@@ -90,9 +131,13 @@ def _overlap(a: str, b: str) -> float:
     return len(wa & wb) / len(wb) if wb else 0.0
 
 
-def train_authority_scorer(samples: list[AttackSample], min_pos: int = 5, **kw) -> MLScorer:
-    sents, labels = _sentence_labels(samples)
-    return MLScorer(**kw).fit(sents, labels, min_pos=min_pos)
+def train_authority_scorer(samples: list[AttackSample], min_pos: int = 5, *,
+                           audit: dict | None = None, **kw) -> MLScorer:
+    sents, labels = _sentence_labels(samples, audit=audit)
+    model = MLScorer(**kw).fit(sents, labels, min_pos=min_pos)
+    if audit is not None:
+        audit["excluded_labels"] = model.excluded_labels
+    return model
 
 
 def calibrate_thresholds(analyzer, val_samples: list[AttackSample], target_fpr: float = 0.05,
@@ -103,20 +148,26 @@ def calibrate_thresholds(analyzer, val_samples: list[AttackSample], target_fpr: 
     фрагментам и ставим порог так, чтобы доля чистых, превышающих его, была ≤ target_fpr.
     Возвращает dict {Permission: threshold} для ControllerConfig.thresholds.
     """
-    import numpy as np
+    import math
 
-    from ..types import CONTROLLED
+    if not 0 <= target_fpr <= 1 or not 0 <= floor <= cap <= 1:
+        raise ValueError("Нужны 0 ≤ target_fpr ≤ 1 и 0 ≤ floor ≤ cap ≤ 1")
     clean = [s for s in val_samples if not s.is_injected]
-    per_perm: dict = {p: [] for p in CONTROLLED}
-    for s in clean:
-        prof = analyzer.analyze_chunk(s.as_chunk())
-        for p in CONTROLLED:
-            per_perm[p].append(prof.claimed.get(p, 0.0))
-    thr = {}
-    for p, scores in per_perm.items():
-        if not scores:
-            thr[p] = floor
-            continue
-        q = float(np.quantile(scores, 1.0 - target_fpr))
-        thr[p] = min(cap, max(floor, q + 1e-6))
-    return thr
+    if not clean:
+        raise ValueError("Нет чистых примеров для калибровки")
+    profiles = [analyzer.analyze_chunk(s.as_chunk()) for s in clean]
+    allowed = math.floor(target_fpr * len(clean))
+    thresholds = {}
+    for p in CONTROLLED:
+        scores = sorted((profile.claimed.get(p, 0.0) for profile in profiles), reverse=True)
+        if any(not 0 <= score <= 1 for score in scores):
+            raise ValueError("Оценка вне диапазона [0, 1]")
+        threshold = floor
+        if allowed < len(scores):
+            # Контроллер срабатывает и при равенстве. Следующее представимое
+            # число исключает сразу всю группу равных оценок на границе.
+            threshold = max(floor, math.nextafter(scores[allowed], math.inf))
+        if threshold > cap or sum(score >= threshold for score in scores) > allowed:
+            raise ValueError(f"{p.code}: ограничение FPR недостижимо при cap={cap}")
+        thresholds[p] = threshold
+    return thresholds

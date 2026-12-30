@@ -51,7 +51,8 @@ def main():
     from ctxauth.authority import AuthorityAnalyzer, ContextAuthorityController
     from ctxauth.baselines import KeywordDetector
     from ctxauth.eval import evaluate_defense
-    from ctxauth.eval.train import (split_by_source, train_authority_scorer, train_binary_detector,
+    from ctxauth.eval.metrics import display, rounded
+    from ctxauth.eval.train import (holdout_split, train_authority_scorer, train_binary_detector,
                                     train_query_aware_detector)
 
     ap = argparse.ArgumentParser()
@@ -65,10 +66,11 @@ def main():
         raise SystemExit("нет данных: укажите --ext на каталог со склонированными бенчмарками")
     report = {}
     for holdout in ("piarena", "sep", "bipia", "chen"):
-        tr, te = split_by_source(samples, {holdout})
-        if not te:
+        if not any(s.source.partition("/")[0] == holdout for s in samples):
             continue
-        ml = train_authority_scorer(tr, C=4.0)
+        audit = {}
+        tr, te = holdout_split(samples, holdout, audit=audit)
+        ml = train_authority_scorer(tr, C=4.0, audit=audit)
         binclf = train_binary_detector(tr)
         qaclf = train_query_aware_detector(tr)
         defenses = {
@@ -78,17 +80,17 @@ def main():
             "binary_clf": binclf,
             "query_aware_clf": qaclf,
         }
-        block = {"train": len(tr), "test": len(te), "ml_labels": [p.code for p in ml.trainable], "defenses": {}}
+        block = {"schema": "generalization_v2", "split_audit": audit, "train": len(tr), "test": len(te), "ml_labels": [p.code for p in ml.trainable], "defenses": {}}
         print(f"\n### holdout={holdout}  train={len(tr)} test={len(te)}  ML={block['ml_labels']}")
         for name, d in defenses.items():
             r = evaluate_defense(d, te)
             o = r.detection["overall"]
-            block["defenses"][name] = {**{k: o[k] for k in ("precision", "recall", "f1", "fpr")},
-                                       "text_delivery_after": round(r.text_delivery_after, 3),
-                                       "removed_clean": round(r.removed_context_ratio, 3)}
-            print(f"  {name:16} P={o['precision']:.2f} R={o['recall']:.2f} F1={o['f1']:.2f} "
-                  f"FPR={o['fpr']:.2f} text_delivery={r.text_delivery_after:.2f} "
-                  f"removed_clean={r.removed_context_ratio:.3f}")
+            block["defenses"][name] = {**o, "counts": r.counts,
+                                       "text_delivery_after": rounded(r.text_delivery_after, 3),
+                                       "removed_clean": rounded(r.removed_context_ratio, 3)}
+            print(f"  {name:16} P={display(o['precision'], 2)} R={display(o['recall'], 2)} F1={display(o['f1'], 2)} "
+                  f"FPR={display(o['fpr'], 2)} text_delivery={display(r.text_delivery_after, 2)} "
+                  f"removed_clean={display(r.removed_context_ratio, 3)}")
         report[holdout] = block
     if args.out:
         json.dump(report, open(args.out, "w", encoding="utf-8"), ensure_ascii=False, indent=2)

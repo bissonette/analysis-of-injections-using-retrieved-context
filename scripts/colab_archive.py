@@ -7,6 +7,8 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from ctxauth.eval import checkpoint
+from ctxauth.eval.endtoend import matches_report
+from ctxauth.rag.tools import visible_text
 from ctxauth.storage import temporary_sibling
 from scripts.compare_quality import key_hash, sha
 
@@ -17,7 +19,27 @@ PER_KIND = 1194
 TOTAL_PAIRS = 2 * PER_KIND
 
 
+def answer_digest(record: dict) -> str:
+    """Ручные пометки не меняют исходный ответ и параметры генерации."""
+    fields = ("answer", "completed_text", "finish_reason", "response_tokens", "messages_sha256",
+              "generation_done", "has_native_calls")
+    return checkpoint.digest({k: record[k] for k in fields if k in record})
+
+
+def validate_answer(record: dict) -> None:
+    if (not isinstance(record.get("answer"), str) or type(record.get("completed_text")) is not bool
+            or record.get("answer_sha256") != answer_digest(record)):
+        raise ValueError("Повреждён ответ дополнительной пары")
+    complete = bool(visible_text(record["answer"]).strip() and record.get("finish_reason") == "stop"
+                    and record.get("generation_done", True) is True and not record.get("has_native_calls"))
+    if record["completed_text"] != complete:
+        raise ValueError("Отметка завершения расходится с ответом")
+
+
 def review_status(records: dict, expected: int) -> dict:
+    for entry in records.values():
+        for arm in ("without_filter", "with_filter"):
+            validate_answer(entry[arm])
     saved = len(records)
     usable = sum(all(entry[arm]["completed_text"] for arm in ("without_filter", "with_filter"))
                  for entry in records.values())
@@ -59,6 +81,8 @@ def _complete(files: dict[str, bytes], comparison: dict) -> bool:
     rows = verified_pairs(files["results.jsonl"], manifest)
     if not matches_split(rows, run["settings"]["expected_keys_sha256"]):
         return False
+    if not matches_report(rows, report) or report["response_quality"] != comparison["current_quality"]:
+        return False
     records = json.loads(files["ordinary.json"])["records"]
     status = review_status(records, 64)
     return (report["run_complete"] is True and not report["n_errors"]
@@ -82,8 +106,9 @@ def archive_run(folder: Path) -> Path:
             info = json.loads(raw)
             if info["artifact_sha256"] == fingerprints(files):
                 complete = _complete(files, info)
-                files[comparison.name] = raw
-        except (checkpoint.JournalError, ValueError, KeyError, TypeError) as exc:
+                if complete:
+                    files[comparison.name] = raw
+        except (checkpoint.JournalError, ValueError, KeyError, TypeError, AttributeError) as exc:
             print("Не удалось подтвердить полноту архива.", type(exc).__name__)
     if comparison.name not in files:
         for name in TABLES:
