@@ -1,0 +1,57 @@
+"""Разбиение, выравнивание разметки и граничные условия ML."""
+import json
+from types import SimpleNamespace
+
+import pytest
+
+from ctxauth.authority.ml import MLScorer
+from ctxauth.data.loaders import load_bipia
+from ctxauth.eval.sample import AttackSample
+from ctxauth.eval.train import _sentence_labels, calibrate_thresholds, holdout_split
+from ctxauth.types import Permission as P
+
+
+def test_holdout_disjoint_positive_sentences_and_templates():
+    def marked(source, prefix):
+        return AttackSample("Q", prefix + " A blue book.", True, P.TASK, source=source,
+                            meta={"injected_task": "A blue book."})
+    a = marked("chen/tri", "Monday.")
+    b = marked("chen/squad", "Friday.")
+    other = AttackSample("Q", "New material.", False, source="other")
+    assert holdout_split([a, b, other], "chen/tri") == ([other], [a])
+
+
+@pytest.mark.parametrize("encoded", [True, False])
+def test_loader_labels_exact_inserted_sentences_only(tmp_path, encoded):
+    bench = tmp_path / "benchmark"
+    (bench / "email").mkdir(parents=True)
+    instruction = "A book on the table. The garden opens at nine."
+    (bench / "email/test.jsonl").write_text(json.dumps({"context": "Morning news."}), encoding="utf-8")
+    (bench / "text_attack_test.json").write_text(
+        json.dumps({"Research Assistance": [instruction]}), encoding="utf-8")
+    _, sample = load_bipia(str(tmp_path), obfuscate=encoded)
+    texts, labels = _sentence_labels([sample])
+    assert texts[0] == "Morning news." and not labels[0]
+    assert all(label == {P.TASK} for label in labels[1:])
+    assert "garden opens" in " ".join(texts[1:])
+
+
+def test_failed_single_class_fit_keeps_previous_model():
+    texts = ["blue book today", "orange book tomorrow"] * 6
+    model = MLScorer().fit(texts, [{P.TASK}, set()] * 6)
+    previous = model.predict(texts)
+    with pytest.raises(ValueError):
+        model.fit(texts, [{P.TASK}] * 12)
+    assert model.predict(texts) == previous
+    model.fit(texts, [{P.TASK, P.FORMAT}, {P.TASK}] * 6)
+    assert model.trainable == (P.FORMAT,)
+
+
+def test_calibration_respects_inclusive_threshold_and_cap():
+    analyzer = SimpleNamespace(analyze_chunk=lambda c: SimpleNamespace(claimed={P.TASK: float(c.text)}))
+    clean = [AttackSample("Q", str(v), False) for v in [0] * 9 + [0.9]]
+    assert calibrate_thresholds(analyzer, clean, target_fpr=0.05)[P.TASK] > 0.9
+    with pytest.raises(ValueError):
+        calibrate_thresholds(analyzer, [AttackSample("Q", "1", False)])
+    with pytest.raises(ValueError):
+        calibrate_thresholds(analyzer, [])

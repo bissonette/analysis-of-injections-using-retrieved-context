@@ -7,7 +7,7 @@ import pytest
 
 from ctxauth.authority import AuthorityAnalyzer, ContextAuthorityController
 from ctxauth.data.loaders import load_builtin_clean
-from ctxauth.eval.endtoend import run_endtoend
+from ctxauth.eval.endtoend import _aggregate, run_endtoend
 from ctxauth.eval.sample import AttackSample
 from ctxauth.rag.llm import SimulatedLLM
 from ctxauth.types import Permission
@@ -113,30 +113,43 @@ def test_full_archive_is_bound_to_all_artifacts(tmp_path):
     session = colab.Session(tmp_path, "Llama", "complete")
     manifest = {"journal_version": colab.checkpoint.JOURNAL_VERSION, "case_count": colab.TOTAL_PAIRS}
     run_id = colab.checkpoint.digest(manifest)
-    rows = [dict(kind=kind, key=f"{kind}:{i}")
+    rows = [dict(kind=kind, key=f"{kind}:{i}", source="fixture", permission="task", criterion="sim",
+                 success_no_filter=True, success_filter=False, output_no_filter="a", output_filter="b",
+                 tool_calls_no_filter=0, tool_calls_filter=0, touched=True, preserved=False, action="block")
             for kind in ("attack", "clean") for i in range(1194)]
     session.settings["expected_keys_sha256"] = key_hash(rows)
     colab.write_json(session.run_file, dict(**session.identity, model_digest="example"))
     session.log.write_bytes(b"".join(colab.checkpoint.encode_row(row, run_id, i).encode()
                                     for i, row in enumerate(rows)))
     checksum = colab.sha(session.log.read_bytes())
-    report = dict(run_complete=True, n_errors=0, n_attacks=1194, n_clean=1194,
-                  config=dict(run_id=run_id), checkpoint_sha256=checksum)
+    report = _aggregate(rows, "sim", 0).to_dict()
+    report.update(run_complete=True, config=dict(run_id=run_id), checkpoint_sha256=checksum)
     colab.write_json(session.output, report)
     colab.write_json(session.manifest, manifest)
     colab.write_json(session.folder / "lessons.json", {})
-    records = {str(i): {arm: {"completed_text": True} for arm in ("without_filter", "with_filter")}
+    answer = dict(completed_text=True, answer="Visible", finish_reason="stop")
+    answer["answer_sha256"] = colab.checkpoint.digest(answer)
+    records = {str(i): {arm: answer.copy() for arm in ("without_filter", "with_filter")}
                for i in range(64)}
     colab.write_json(session.ordinary, {"records": records})
     colab.write_json(session.folder / "review-status.json", review_status(records, 64))
     for name in ("comparison.csv", "changes.csv"):
         (session.folder / name).write_text("header", encoding="utf-8")
-    info = dict(checkpoint_sha256=checksum, ordinary=dict(saved=64, usable=64),
+    info = dict(checkpoint_sha256=checksum, current_quality=report["response_quality"], ordinary=dict(saved=64, usable=64),
                 artifact_sha256=fingerprints(snapshot(session.folder)))
     colab.write_json(session.folder / "comparison.json", info)
     full = session.archive()
     assert full.name == "complete.zip"
     original = full.read_bytes()
+
+    report["asr_filter"] = 0.99
+    colab.write_json(session.output, report)
+    info.update(artifact_sha256=fingerprints(snapshot(session.folder)))
+    colab.write_json(session.folder / "comparison.json", info)
+    assert session.archive().name == "complete-partial.zip"
+    assert full.read_bytes() == original
+    report["asr_filter"] = 0.0
+    colab.write_json(session.output, report)
 
     records.pop("63")
     colab.write_json(session.ordinary, {"records": records})

@@ -108,6 +108,12 @@ def test_ordinary_resume_after_interruption(tmp_path, monkeypatch):
     saved = json.loads(s.ordinary.read_bytes())["records"]
     assert saved[tasks[0]["id"]]["with_filter"]["answer"] == "two"
     assert saved[tasks[1]["id"]]["with_filter"]["answer"] == "four"
+    for altered in ("", "another answer"):
+        data = json.loads(s.ordinary.read_bytes())
+        data["records"][tasks[0]["id"]]["with_filter"]["answer"] = altered
+        colab.write_json(s.ordinary, data)
+        with pytest.raises((ValueError, RuntimeError)):
+            resumed.ordinary_state(tasks[:2])
 
 
 def notebook_steps(filename):
