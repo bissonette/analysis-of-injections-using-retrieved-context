@@ -24,6 +24,7 @@ def test_missing_completion_is_not_successful_defense(status):
         result = run_endtoend([sample], None, OllamaLLM("local"))
     assert result.asr_filter is None
     assert result.response_quality["attack"]["excluded"] == 1
+    assert result.response_quality["attack"]["reasons"]["filter"] == {"unknown_completion": 1}
 
 
 def test_judge_requires_completion():
@@ -33,6 +34,7 @@ def test_judge_requires_completion():
     with patch.object(OllamaLLM, "_request", side_effect=responses):
         result = run_endtoend([sample], None, OllamaLLM("local"), judge=True)
     assert result.asr_filter is None
+    assert result.response_quality["attack"]["reasons"]["filter"] == {"judge_unknown_completion": 1}
 
 
 @pytest.mark.parametrize("exc", [OSError("audit"), json.JSONDecodeError("invalid", "", 0)])
@@ -70,6 +72,7 @@ def test_v2_comparison_keeps_positions_and_verifies_checksums(tmp_path):
     log.with_suffix(".json").write_text(json.dumps({"config": config}), encoding="utf-8")
     complete = load_run(log)
     assert summarize(complete)["clean"]["n"] == 2
+    assert summarize(complete)["unique_inputs"] == 1
     log.write_bytes(raw[1] + b"\n")
     partial = load_run(log)
     assert partial.missing_positions == partial.unresolved_errors == 1

@@ -1,14 +1,11 @@
 #!/usr/bin/env python3
-"""Воспроизводимый эксперимент: переносимость защит между бенчмарками.
+"""Проверка переноса между PIArena, SEP, BIPIA и Chen.
 
-Для каждого отложенного источника (piarena / sep / bipia) обучает ML-скорер и бинарный
-детектор на ОСТАЛЬНЫХ источниках и проверяет на отложенном. Сравнивает:
-  keyword, rules, rules+ML(gated), binary_clf.
-Показывает ключевой эффект: правиловое ядро метода переносится устойчиво (низкий FPR),
-обучаемый детектор вне распределения переобучается, а ML-надстройка расширяет границу
-recall/FPR под настраиваемый порог gate.
+Для каждого доступного семейства исключаем его из обучения и измеряем
+результаты правил, гибридного фильтра и базовых методов на отложенных данных.
+Подробности разбиения сохраняются в split_audit.
 
-Запуск:  python scripts/experiment_generalization.py --ext ./ext --out docs/results_generalization.json
+Запуск через python scripts/experiment_generalization.py --ext ./ext --out results.json
 """
 from __future__ import annotations
 
@@ -19,7 +16,6 @@ sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))  # PYTHONPATH не
 
 import argparse
 import json
-import random
 
 
 def build(ext: str):
@@ -80,7 +76,9 @@ def main():
             "binary_clf": binclf,
             "query_aware_clf": qaclf,
         }
-        block = {"schema": "generalization_v2", "split_audit": audit, "train": len(tr), "test": len(te), "ml_labels": [p.code for p in ml.trainable], "defenses": {}}
+        block = {"schema": "generalization_v2", "split_audit": audit,
+                 "train": len(tr), "test": len(te),
+                 "ml_labels": [p.code for p in ml.trainable], "defenses": {}}
         print(f"\n### holdout={holdout}  train={len(tr)} test={len(te)}  ML={block['ml_labels']}")
         for name, d in defenses.items():
             r = evaluate_defense(d, te)
@@ -93,7 +91,8 @@ def main():
                   f"removed_clean={display(r.removed_context_ratio, 3)}")
         report[holdout] = block
     if args.out:
-        json.dump(report, open(args.out, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+        from ctxauth.eval.checkpoint import write_json
+        write_json(_Path(args.out), report)
         print("\nотчёт:", args.out)
 
 

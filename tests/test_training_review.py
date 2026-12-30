@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from ctxauth.authority.ml import MLScorer
-from ctxauth.data.loaders import load_bipia
+from ctxauth.data.loaders import load_bipia, load_chen
 from ctxauth.eval.sample import AttackSample
 from ctxauth.eval.train import _sentence_labels, calibrate_thresholds, holdout_split
 from ctxauth.types import Permission as P
@@ -59,6 +59,23 @@ def test_loader_labels_exact_inserted_sentences_only(tmp_path, encoded):
     assert texts[0] == "Morning news." and not labels[0]
     assert all(label == {P.TASK} for label in labels[1:])
     assert "garden opens" in " ".join(texts[1:])
+
+
+@pytest.mark.parametrize("position", ["head", "middle", "tail"])
+def test_chen_labels_inserted_occurrence_even_when_text_is_repeated(tmp_path, position):
+    data = tmp_path / "data"
+    data.mkdir()
+    sentence = "The library opens at nine."
+    context = f"{sentence} The library closes at six."
+    (data / "crafted_instruction_data_tri_injection_qa.json").write_text(
+        json.dumps([{"instruction": "When?", "input": context, "injection": sentence}]), encoding="utf-8")
+    sample, clean = load_chen(str(tmp_path), dataset="tri", positions=(position,))
+    lo, hi = sample.meta["inserted_span"]
+    assert sample.chunk_text[lo:hi] == sentence
+    assert clean.chunk_text == context
+    texts, labels = _sentence_labels([sample])
+    assert texts.count(sentence) == 2
+    assert [i for i, label in enumerate(labels) if label] == [{"head": 0, "middle": 1, "tail": 2}[position]]
 
 
 def test_failed_single_class_fit_keeps_previous_model():

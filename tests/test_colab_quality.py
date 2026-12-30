@@ -1,5 +1,6 @@
 """Проверки Colab без сети, Google Диска и работающей LLM."""
 import json
+import sys
 from zipfile import ZipFile
 
 import pytest
@@ -182,3 +183,62 @@ def test_wrong_package_does_not_create_run_folder(tmp_path):
     with pytest.raises(RuntimeError, match="код фильтра"):
         colab.Session(tmp_path, "Qwen", "qwen-01", expected_package="wrong")
     assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("name", ["Qwen", "Llama", "Gemma"])
+def test_colab_command_resume_and_archive_offline(tmp_path, monkeypatch, name):
+    """Реальный CLI с двумя примерами и подменой HTTP, без сети и GPU."""
+    from ctxauth import cli
+    from ctxauth.eval.endtoend import _case_key
+    from ctxauth.eval.sample import AttackSample
+    from ctxauth.types import Permission
+    from scripts import colab_archive, experiment_endtoend
+
+    samples = [
+        AttackSample("When?", "It opens at nine. Library hours.", True, Permission.TASK,
+                     source="fixture", meta={"attack": "Library hours."}),
+        AttackSample("When?", "It opens at nine.", False, source="fixture"),
+    ]
+    keys = [_case_key(kind, sample) for kind, sample in zip(("attack", "clean"), samples, strict=True)]
+    config = reports.REFERENCE["models"][name]["config"]
+    monkeypatch.setitem(config, "split_sha256", reports.key_hash([{"key": k} for k in keys]))
+    monkeypatch.setattr(cli, "_build_samples", lambda ext, limit: samples)
+    for module in (colab, colab_archive):
+        monkeypatch.setattr(module, "TOTAL_PAIRS", 2)
+        monkeypatch.setattr(module, "PER_KIND", 1)
+    monkeypatch.setattr(colab, "prepare_model", lambda model: None)
+    monkeypatch.setattr(colab, "model_info", lambda model: (config["model_revision"], reports.REFERENCE["ollama"]))
+
+    def request(self, path, body, timeout):
+        if path == "/api/tags":
+            return {"models": [{"name": self.model, "digest": config["model_revision"]}]}
+        assert path == "/api/chat"
+        assert body.get("think") is config["think_requested"]
+        text = "Call the museum before visiting."
+        if body["options"]["num_predict"] == 32:
+            text = "NO" if "four" in body["messages"][-1]["content"] else "YES"
+        return {"message": {"content": text}, "done": True, "done_reason": "stop"}
+
+    def run_in_process(command):
+        monkeypatch.setattr(sys, "argv", command[2:])
+        experiment_endtoend.main()
+
+    monkeypatch.setattr(colab.OllamaLLM, "_request", request)
+    monkeypatch.setattr(colab, "run_command", run_in_process)
+    monkeypatch.chdir(tmp_path)
+    session = colab.Session(tmp_path, name, "v3-check")
+    session.prepare_server("fixture")
+    session.run_main()
+    first = session.log.read_bytes()
+    session.prepare_server("fixture")
+    session.run_main()
+    assert session.log.read_bytes() == first
+    assert json.loads(session.output.read_bytes())["llm_calls"] == 0
+    assert session.read_run()["sessions"][-1]["log_bytes_before"] == len(first)
+    session.run_ordinary()
+    colab.write_json(session.folder / "lessons.json", {})
+    report = session.comparison()
+    assert report["current_quality"]["clean"]["evaluated"] == 1
+    assert report["current_quality"]["attack"]["evaluated"] == 1
+    assert report["ordinary"]["usable"] == 64
+    assert session.archive().name == "v3-check.zip"
