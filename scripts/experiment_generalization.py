@@ -17,7 +17,6 @@ sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))  # PYTHONPATH не
 import argparse
 from collections import Counter
 from dataclasses import asdict
-import json
 
 from ctxauth.eval.checkpoint import digest, write_json
 

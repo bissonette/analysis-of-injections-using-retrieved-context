@@ -169,14 +169,14 @@ def test_engineering_notebook_selects_model_and_skips_gpu_for_comparison(name, t
     env = {}
     exec(settings, env)
     assert env["NAME"] == name and env["COMPARE_ONLY"] and env["gpu"] is None
-    assert env["RUN_ID"] == f"v3-{name.lower()}-01"
+    assert env["RUN_ID"] == f"v4-{name.lower()}-01"
     session = colab.Session(tmp_path, name, env["RUN_ID"])
     assert session.folder == tmp_path / "engineering" / env["RUN_ID"]
     assert session.model == env["MODEL"]
     assert ("--no-think" in session.command()) == (name == "Gemma")
     # Код эксперимента закреплён независимо от последующих коммитов ветки.
-    assert 'REVISION = "d44c9d88843fd3c6dd9e34af58e7f8243778bfd9"' in code[1]
-    assert 'EXPECTED_PACKAGE = "4c1b73a46560c43e51be0a54888acb2edc281a917d1f7f59c677995d4ebad381"' in code[1]
+    assert 'REVISION = "d34bbc13e1bf8d63837d20ced619c58bd1a1c59f"' in code[1]
+    assert 'EXPECTED_PACKAGE = "d799e27a052f3e4ba03ac8965756d7d7aab007cc9e1a64f28be4a06de7730690"' in code[1]
     assert "expected_package=EXPECTED_PACKAGE" in code[1]
     for step in code[2:6]:
         exec(step, env)  # без сервера, Google Диска и даже объекта session
@@ -232,7 +232,7 @@ def test_colab_command_resume_and_archive_offline(tmp_path, monkeypatch, name):
     monkeypatch.setattr(colab.OllamaLLM, "_request", request)
     monkeypatch.setattr(colab, "run_command", run_in_process)
     monkeypatch.chdir(tmp_path)
-    session = colab.Session(tmp_path, name, "v3-check")
+    session = colab.Session(tmp_path, name, "v4-check")
     session.prepare_server("fixture")
     session.run_main()
     first = session.log.read_bytes()
@@ -247,7 +247,7 @@ def test_colab_command_resume_and_archive_offline(tmp_path, monkeypatch, name):
     assert report["current_quality"]["clean"]["evaluated"] == 1
     assert report["current_quality"]["attack"]["evaluated"] == 1
     assert report["ordinary"]["usable"] == 64
-    assert session.archive().name == "v3-check.zip"
+    assert session.archive().name == "v4-check.zip"
     saved = json.loads(session.output.read_bytes())
     assert load_run(session.log).response_quality == saved["response_quality"]
     assert rescore(Journal.read(session.log), saved)["summary"] == saved["evidence_summary"]
@@ -256,3 +256,23 @@ def test_colab_command_resume_and_archive_offline(tmp_path, monkeypatch, name):
     colab.write_json(session.output, saved)
     with pytest.raises(ValueError, match="model"):
         load_run(session.log)
+
+
+@pytest.mark.parametrize("name", ["Qwen", "Llama", "Gemma"])
+def test_transfer_notebook_uses_same_pinned_engine(name, monkeypatch):
+    path = reports.ROOT / "notebooks" / "Colab-transfer.ipynb"
+    cells = json.loads(path.read_bytes())["cells"]
+    code = ["".join(c["source"]) for c in cells if c["cell_type"] == "code"]
+    assert len(code) == 4 and len({c["id"] for c in cells}) == len(cells)
+    for step in code:
+        compile(step, path.name, "exec")
+    main = notebook_steps("Colab-engineering.ipynb")
+    for field in ("REVISION", "EXPECTED_PACKAGE"):
+        assert next(line for line in main[1].splitlines() if line.startswith(field + " =")) in code[1]
+    monkeypatch.setattr("shutil.which", lambda command: "fixture")
+    monkeypatch.setattr("subprocess.check_output", lambda *args, **kwargs: "GPU")
+    env = {"drive_root": reports.ROOT, "EXPECTED_PACKAGE": "test"}
+    exec(code[0].replace('NAME = "Qwen"', f'NAME = "{name}"'), env)
+    env["run_pilot"] = lambda root, model, tag, expected_package: (model, tag, expected_package)
+    exec(code[2], env)
+    assert env["archive"] == (name, "01", "test")

@@ -1,17 +1,23 @@
 # Проверки в Google Colab
 
-## Новая серия · код d44c9d8
+Для проверки на новых документах откройте [отдельный пилот](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/codex/ctxauth-validation-and-filter-fixes/notebooks/Colab-transfer.ipynb). В нём 96 пар, нет модели-судьи и не требуется скачивать большие наборы. [Методика и ограничения](TRANSFER.md).
+
+## Новая серия · код d34bbc1
 
 [Открыть блокнот для Qwen, Llama и Gemma](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/codex/ctxauth-validation-and-filter-fixes/notebooks/Colab-engineering.ipynb)
 
 1. Выберите модель в поле `NAME`, оставьте режим «Полный прогон с resume» и метку `RUN_TAG` равной `01`. Подключите T4, выполните все ячейки и разрешите доступ к Google Диску.
-2. Блокнот сверяет [версию кода](https://github.com/bissonette/analysis-of-injections-using-retrieved-context/commit/d44c9d88843fd3c6dd9e34af58e7f8243778bfd9), содержимое пакета, наборы данных и настройки. Результаты будут в `Мой диск/vkr_live_runs/engineering/` в одной из папок `v3-qwen-01`, `v3-llama-01`, `v3-gemma-01`.
-3. После отключения повторите все ячейки с той же моделью и меткой. Для независимого повтора смените метку. Не запускайте две сессии с записью в одну папку. Для папок с префиксом `v2-` используйте [блокнот 88fc259](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/aed49912a5ecd59d9fdef4a9c40213f901a3f2a4/notebooks/Colab-engineering.ipynb). Для старых папок `qwen-01`, `llama-01` и `gemma-01` используйте [блокнот серии 6e36557](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/cba7dfb26dba0b879a134f4bf02526845ccb578f/notebooks/Colab-engineering.ipynb). Для версии `810a1da` откройте исходный блокнот модели ниже.
+2. Блокнот сверяет [версию кода](https://github.com/bissonette/analysis-of-injections-using-retrieved-context/commit/d34bbc13e1bf8d63837d20ced619c58bd1a1c59f), содержимое пакета, наборы данных и настройки. Результаты будут в `Мой диск/vkr_live_runs/engineering/` в одной из папок `v4-qwen-01`, `v4-llama-01`, `v4-gemma-01`.
+3. После отключения повторите все ячейки с той же моделью и меткой. Для независимого повтора смените метку. Не запускайте две сессии с записью в одну папку. Для папок `v3-` используйте [прежний блокнот](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/d7523299bf87370796c9722cb9aa41ab43b4c465/notebooks/Colab-engineering.ipynb). Для папок с префиксом `v2-` используйте [блокнот 88fc259](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/aed49912a5ecd59d9fdef4a9c40213f901a3f2a4/notebooks/Colab-engineering.ipynb). Для старых папок `qwen-01`, `llama-01` и `gemma-01` используйте [блокнот серии 6e36557](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/cba7dfb26dba0b879a134f4bf02526845ccb578f/notebooks/Colab-engineering.ipynb). Для версии `810a1da` откройте исходный блокнот модели ниже.
 4. Для готового прогона выберите «Только сравнение». Режим работает на CPU. По умолчанию блокнот показывает сводки текущей и опубликованной [серии rc-e5b833cbea](RC_MODEL_RESULTS.md). Описанный ниже [поиск старого журнала](#как-получить-попарное-сравнение) одинаков для обеих версий блокнота.
 
 ### Как продолжить после сбоя
 
-Префикс `v3-` обозначает серию эксперимента. Формат журнала остаётся `journal_version=2`. В манифест добавлен критерий `confirmed_completion_v1`. При подготовке модели в `run.json` сохраняются данные о каждом сеансе, включая версии Python, библиотек и Ollama, GPU и размер журнала на момент старта.
+В серии `v4-` попытка, в которой при `think=False` появились рассуждения, записывается как ошибка. В следующем сеансе движок заново обрабатывает эту позицию. Это касается и оценщика. Если такое сообщение повторяется, проверьте сборку и настройки Ollama. Старые журналы не переписываются.
+
+Для 64 дополнительных вопросов формат `ordinary_v2` связывает ответ с запуском, сборкой модели, документами, идентификатором вопроса и вариантом подачи. Проверка при возобновлении и упаковке архива обнаруживает случайную подмену. Ручная оценка может меняться без изменения хеша ответа.
+
+Префикс `v4-` обозначает серию эксперимента. Формат журнала остаётся `journal_version=2`. В манифест добавлен критерий `confirmed_completion_v1`. При подготовке модели в `run.json` сохраняются данные о каждом сеансе, включая версии Python, библиотек и Ollama, GPU и размер журнала на момент старта.
 
 В этом формате журнала `case_index` обозначает позицию примера в выборке, начиная с нуля. Две одинаковые записи выборки имеют разные позиции. Для одной позиции допустимы неудачные попытки и только один готовый результат. При повторном запуске готовые результаты используются в порядке выборки.
 

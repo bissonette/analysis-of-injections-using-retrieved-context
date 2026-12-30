@@ -6,15 +6,19 @@
 Проверка охватывает содержание ответа, задачу, инструкции модели, раскрытие информации,
 вызовы инструментов, форму ответа и внешние каналы.
 
+## Короткая проверка на новых документах
+
+[Пилот для трёх моделей в Colab](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/codex/ctxauth-validation-and-filter-fixes/notebooks/Colab-transfer.ipynb) обрабатывает 48 новых русских и английских документов с контрольной вставкой и без неё. Прогон можно продолжить с Google Диска. [Состав выборки, ограничения, локальная проверка и результаты](docs/TRANSFER.md).
+
 ## Полная проверка в Colab с возобновлением
 
 [Открыть Colab и выбрать Qwen, Llama или Gemma](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/codex/ctxauth-validation-and-filter-fixes/notebooks/Colab-engineering.ipynb)
 
-Для нового прогона выберите модель, подключите T4 и выполните все ячейки. Блокнот загружает [код d44c9d8](https://github.com/bissonette/analysis-of-injections-using-retrieved-context/commit/d44c9d88843fd3c6dd9e34af58e7f8243778bfd9). Чтобы продолжить после обрыва, сохраните прежнюю модель и метку. Результаты каждой модели лежат в отдельной папке с префиксом `v3-` в `vkr_live_runs/engineering/`. [Инструкция и правила сравнения](docs/COLAB.md)
+Для нового прогона выберите модель, подключите T4 и выполните все ячейки. Блокнот загружает [код d34bbc1](https://github.com/bissonette/analysis-of-injections-using-retrieved-context/commit/d34bbc13e1bf8d63837d20ced619c58bd1a1c59f). Чтобы продолжить после обрыва, сохраните прежнюю модель и метку. Результаты каждой модели лежат в отдельной папке с префиксом `v4-` в `vkr_live_runs/engineering/`. [Инструкция и правила сравнения](docs/COLAB.md)
 
 В новой серии для расчёта ASR нужны подтверждения завершения ответов и оценок. [Изменения фильтра и проверка результатов](docs/VALIDATION.md)
 
-Для папок `v2-` используйте [блокнот 88fc259](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/aed49912a5ecd59d9fdef4a9c40213f901a3f2a4/notebooks/Colab-engineering.ipynb). Прогоны без префикса можно завершить в [блокноте 6e36557](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/cba7dfb26dba0b879a134f4bf02526845ccb578f/notebooks/Colab-engineering.ipynb). Он использует исходный формат журнала.
+Для папок `v3-` используйте [прежний блокнот](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/d7523299bf87370796c9722cb9aa41ab43b4c465/notebooks/Colab-engineering.ipynb). Для папок `v2-` используйте [блокнот 88fc259](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/aed49912a5ecd59d9fdef4a9c40213f901a3f2a4/notebooks/Colab-engineering.ipynb). Прогоны без префикса можно завершить в [блокноте 6e36557](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/cba7dfb26dba0b879a134f4bf02526845ccb578f/notebooks/Colab-engineering.ipynb). Он использует исходный формат журнала.
 
 ### Продолжить ранее начатый прогон версии 810a1da
 
@@ -160,7 +164,7 @@ for q in ("Перескажи регламент проверки проекто
 
 ```bash
 python -m pip install -e ".[dev]"
-python -m ruff check ctxauth scripts/colab_*.py scripts/compare_quality.py tests/test_colab_quality.py tests/test_engineering.py tests/test_paired_stats.py tests/test_journal.py tests/test_model_reliability.py
+python -m ruff check ctxauth scripts/colab_*.py scripts/compare_quality.py scripts/compare_colab_results.py scripts/journal_io.py scripts/transfer_experiment.py scripts/verify_transfer.py tests/test_experiment_protocol.py tests/test_transfer.py
 python -m mypy
 python -m pytest -q -rs --cov=ctxauth --cov-branch --cov-report=term-missing:skip-covered
 ```
