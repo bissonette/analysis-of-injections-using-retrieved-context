@@ -10,12 +10,13 @@ from pathlib import Path
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from ctxauth.eval import outcomes, response_quality as quality
+from ctxauth.eval import checkpoint, outcomes, response_quality as quality
 from ctxauth.eval.endtoend import _case_key, keyword_hit
 from ctxauth.eval.sample import AttackSample
+from scripts.journal_io import Journal
 
 
-def _check_archive(rows: list[dict], info: dict, reference: dict | None) -> dict:
+def _check_archive(rows: list[dict], info: dict, reference: dict | None, *, by_position: bool) -> dict:
     cfg = info.get("config", {})
     if info.get("run_complete") is False or info.get("matches_reference_keys") is False:
         raise ValueError("Незавершённый или несопоставимый запуск")
@@ -24,12 +25,15 @@ def _check_archive(rows: list[dict], info: dict, reference: dict | None) -> dict
     if any(r.get("intent_source", "dataset") != cfg.get("intent_source", "dataset") for r in rows):
         raise ValueError("Разные способы определения типа запроса")
     ids = [r["key"] for r in rows if r["kind"] == "attack"]
-    if len(set(ids)) != len(ids):
+    if not by_position and len(set(ids)) != len(ids):
         raise ValueError("В журнале повторяется идентификатор примера с инъекцией")
     # Одинаковые обычные документы встречаются в нескольких парах.
     keys = "\n".join(sorted(r["key"] for r in rows)) + "\n"
     split = hashlib.sha256(keys.encode()).hexdigest()
-    if cfg.get("split_sha256", split) != split:
+    # Для v2 split_sha256 относится к полному плану и уже проверен по манифесту.
+    # В прежних выгрузках тем же именем называлась сумма отсортированных ключей.
+    expected = info.get("expected_keys_sha256") if by_position else cfg.get("split_sha256")
+    if expected is not None and expected != split:
         raise ValueError("Состав журнала отличается от сводки")
     if reference is not None:
         if not cfg.get("code_sha") or reference.get("project") != cfg["code_sha"]:
@@ -80,9 +84,13 @@ def _recover(r: dict, ref: dict, parameters: dict, clean_keys: set[str]) -> dict
     return evidence
 
 
-def rescore(rows: list[dict], info: dict, reference: dict | None = None,
+def rescore(rows: list[dict] | Journal, info: dict, reference: dict | None = None,
             parameters: dict | None = None) -> dict:
-    old = _check_archive(rows, info, reference)
+    by_position = isinstance(rows, Journal) and rows.manifest is not None
+    if isinstance(rows, Journal):
+        rows.check_summary(info)
+        rows = rows.final_rows()
+    old = _check_archive(rows, info, reference, by_position=by_position)
     clean_keys = {r["key"] for r in rows if r["kind"] == "clean"}
     records = []
     for r in rows:
@@ -94,8 +102,16 @@ def rescore(rows: list[dict], info: dict, reference: dict | None = None,
             r = {**r, "evidence": _recover(r, ref, parameters or {}, clean_keys)}
         records.append(r)
     summary, cases = outcomes.summarize(records)
-    return {"model": info["llm"], "code_sha": info.get("config", {}).get("code_sha"),
-            "original": old, "summary": summary, "cases": cases}
+    if by_position:
+        eligible = (r for r in records if r["kind"] == "attack" and quality.eligible(r))
+        for case, row in zip(cases, eligible, strict=True):
+            case["case_index"] = row["case_index"]
+    config = info.get("config", {})
+    result = {"model": info["llm"], "code_sha": info.get("filter_commit") or config.get("code_sha"),
+              "original": old, "summary": summary, "cases": cases}
+    if by_position:
+        result.update(run_id=config["run_id"], package_sha256=config.get("package_sha256"))
+    return result
 
 
 def main():
@@ -104,17 +120,29 @@ def main():
         parser.add_argument("--" + name, type=Path, required=name in {"journal", "summary", "out"})
     args = parser.parse_args()
     inputs = {k: v for k, v in vars(args).items() if k != "out" and v is not None}
-    if any(args.out.resolve() == v.resolve() or (args.out.exists() and args.out.samefile(v))
+    metadata = checkpoint.manifest_path(args.journal)
+    inputs["manifest"] = metadata
+    if any(args.out.resolve() == v.resolve() or (args.out.exists() and v.exists() and args.out.samefile(v))
            for v in inputs.values()):
         parser.error("Нельзя перезаписывать входные файлы")
     try:
-        rows = [json.loads(line) for line in args.journal.read_bytes().split(b"\n") if line.strip()]
-        report = rescore(rows, json.loads(args.summary.read_bytes()),
-                         json.loads(args.reference.read_bytes()) if args.reference else None,
-                         outcomes.load_parameters(args.parameters) if args.parameters else {})
-        report["sha256"] = {k: hashlib.sha256(v.read_bytes()).hexdigest() for k, v in inputs.items()}
-        args.out.parent.mkdir(parents=True, exist_ok=True)
-        args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        journal = Journal.read(args.journal)
+        files = {"journal": journal.raw, "summary": args.summary.read_bytes()}
+        if journal.metadata is not None:
+            files["manifest"] = journal.metadata
+        if args.reference:
+            files["reference"] = args.reference.read_bytes()
+        parameters = None
+        if args.parameters:
+            files["parameters"] = args.parameters.read_bytes()
+            parameters = outcomes.load_parameters(args.parameters)
+            if args.parameters.read_bytes() != files["parameters"]:
+                raise ValueError("Изменились параметры инструментов во время чтения")
+        report = rescore(journal, json.loads(files["summary"]),
+                         json.loads(files["reference"]) if args.reference else None,
+                         parameters)
+        report["sha256"] = {k: hashlib.sha256(raw).hexdigest() for k, raw in files.items()}
+        checkpoint.write_json(args.out, report)
     except (OSError, KeyError, TypeError, ValueError) as exc:
         parser.error(str(exc))
     print(json.dumps(report["summary"]["paired"], ensure_ascii=False))

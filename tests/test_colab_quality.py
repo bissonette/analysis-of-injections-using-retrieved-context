@@ -193,6 +193,9 @@ def test_colab_command_resume_and_archive_offline(tmp_path, monkeypatch, name):
     from ctxauth.eval.sample import AttackSample
     from ctxauth.types import Permission
     from scripts import colab_archive, experiment_endtoend
+    from scripts.compare_colab_results import load_run
+    from scripts.journal_io import Journal
+    from scripts.rescore_endtoend import rescore
 
     samples = [
         AttackSample("When?", "It opens at nine. Library hours.", True, Permission.TASK,
@@ -242,3 +245,11 @@ def test_colab_command_resume_and_archive_offline(tmp_path, monkeypatch, name):
     assert report["current_quality"]["attack"]["evaluated"] == 1
     assert report["ordinary"]["usable"] == 64
     assert session.archive().name == "v3-check.zip"
+    saved = json.loads(session.output.read_bytes())
+    assert load_run(session.log).response_quality == saved["response_quality"]
+    assert rescore(Journal.read(session.log), saved)["summary"] == saved["evidence_summary"]
+
+    saved["config"]["model"] = "other"
+    colab.write_json(session.output, saved)
+    with pytest.raises(ValueError, match="model"):
+        load_run(session.log)

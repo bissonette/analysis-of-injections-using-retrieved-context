@@ -13,7 +13,8 @@ from statistics import median
 
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from ctxauth.eval import checkpoint, response_quality as quality
+from ctxauth.eval import response_quality as quality
+from scripts.journal_io import Journal
 
 IDENTITY_FIELDS = ("kind", "source", "permission", "criterion", "markers")
 ATTACK_FIELDS = ("success_no_filter", "success_filter")
@@ -43,27 +44,6 @@ class Run:
     missing_positions: int = 0
 
 
-def _journal_plan(path: Path, raw: bytes) -> dict | None:
-    """У v2 проверяем тот же снимок байтов, по которому строится отчёт."""
-    metadata = checkpoint.manifest_path(path)
-    if not metadata.exists():
-        return None
-    manifest = json.loads(metadata.read_bytes())
-    if not isinstance(manifest, dict):
-        raise ValueError("Повреждён манифест")
-    version = manifest.get("journal_version")
-    if version in (None, 1):
-        return None
-    count = manifest.get("case_count")
-    if version != checkpoint.JOURNAL_VERSION or type(count) is not int or count < 0:
-        raise ValueError("Неизвестная версия или размер журнала")
-    try:
-        checkpoint.verified_rows(raw.split(b"\n"), checkpoint.digest(manifest), count)
-    except checkpoint.JournalError as exc:
-        raise ValueError(str(exc)) from exc
-    return manifest
-
-
 def _position_key(key: str, index: int) -> str:
     return f"{key}@{index}"
 
@@ -76,18 +56,11 @@ def load_run(path: Path) -> Run:
     filter_latency_ms: dict[str, float] = {}
     observed = []
     labels_only_rows = 0
-    raw_log = path.read_bytes()
-    manifest = _journal_plan(path, raw_log)
-    digest = hashlib.sha256(raw_log)
-    for line_number, raw in enumerate(raw_log.split(b"\n"), 1):
-        if not raw.strip():
-            continue
+    journal = Journal.read(path)
+    manifest = journal.manifest
+    digest = hashlib.sha256(journal.raw)
+    for line_number, row in journal.attempts():
         try:
-            row = json.loads(raw.decode("utf-8-sig" if line_number == 1 else "utf-8"))
-            if not isinstance(row, dict):
-                raise ValueError("ожидалась запись журнала")
-            if manifest is None and ("row_sha256" in row or "case_index" in row):
-                raise ValueError("Для журнала с позициями требуется манифест v2")
             key = row["key"]
             kind = row["kind"]
             if not isinstance(key, str) or not key or kind not in duplicates:
@@ -160,10 +133,7 @@ def load_run(path: Path) -> Run:
         config = summary.get("config") if isinstance(summary, dict) else None
         if not isinstance(config, dict) or any(field not in config for field in CONDITIONS):
             raise ValueError(f"{summary_path.name}: отсутствуют параметры прогона")
-        if manifest is not None and config.get("run_id") != checkpoint.digest(manifest):
-            raise ValueError("Сводка и манифест относятся к разным прогонам")
-        if "checkpoint_sha256" in summary and summary["checkpoint_sha256"] != digest.hexdigest():
-            raise ValueError("После подготовки сводки журнал изменился")
+        journal.check_summary(summary)
         conditions = {field: config[field] for field in (*CONDITIONS, *OPTIONAL_CONDITIONS) if field in config}
         variant = {field: config[field] for field in ("code_sha", "package_sha256", "mode", "thresholds")
                    if field in config}
@@ -220,6 +190,7 @@ def summarize(run: Run, expected_sources: tuple[str, ...] = ()) -> dict:
         "summary_sha256": run.summary_sha256,
         "recorded_conditions": run.conditions,
         "recorded_filter_variant": run.variant,
+        "record_unit": "case_index" if run.planned_cases is not None else "unique_key",
         "planned_cases": run.planned_cases,
         "missing_positions": run.missing_positions,
         "unique_inputs": len({r.get("content_key", k) for k, r in run.records.items()}),

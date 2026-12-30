@@ -8,7 +8,7 @@
 
 ```bash
 python -m pip install -e ".[dev]"
-python -m ruff check ctxauth scripts/colab_*.py scripts/compare_quality.py scripts/compare_colab_results.py tests/test_*review.py tests/test_engineering.py tests/test_colab_quality.py
+python -m ruff check ctxauth scripts/colab_*.py scripts/compare_quality.py scripts/compare_colab_results.py scripts/journal_io.py scripts/rescore_endtoend.py tests/test_*review.py tests/test_engineering.py tests/test_colab_quality.py tests/test_journal_readers.py
 python -m mypy
 python -m pytest -q -rs --cov=ctxauth --cov-branch
 ```
@@ -63,5 +63,19 @@ python scripts/compare_colab_results.py runs/first/results.jsonl --candidate run
 ```
 
 Рядом с журналом храните манифест и соответствующую сводку. Для одинаковых вопросов различайте `planned_cases`, число уникальных входов с ответами `unique_inputs` и число ещё не записанных позиций `missing_positions`. В `unresolved_errors` входят также пропуски после неудачных попыток. Для разных критериев завершения используйте сопоставление с опубликованной серией в блокноте и указывайте число общих пригодных пар.
+
+В JSON поле `record_unit` указывает единицу сравнения. В журналах v2 каждая позиция плана учитывается отдельно (`case_index`). В старых журналах сопоставление идёт по уникальным ключам (`unique_key`). Поэтому для старой серии число уникальных обычных входов может быть меньше количества обычных пар. Поле `response_quality_by_row` сохраняет статистику строк, включая число ошибочных попыток до возобновления.
+
+### Повторная оценка без вызовов модели
+
+Выполните команду для готового журнала из примера выше.
+
+```bash
+python scripts/rescore_endtoend.py --journal runs/validation/gated.jsonl --summary runs/validation/gated.json --out runs/validation/gated-rescored.json
+```
+
+Команда проверяет манифест рядом с журналом, восстанавливает готовые результаты в порядке выборки и сверяет метрики со сводкой. Прежние ошибки связи по уже завершённым позициям остаются в исходном журнале. В итоговую оценку входит только успешная попытка каждой позиции. Незавершённый журнал можно исследовать через `compare_colab_results.py`. Для итоговой оценки сначала завершите прогон.
+
+В v2 поле `config.split_sha256` содержит контрольную сумму упорядоченного плана с разметкой. В прежних выгрузках это была сумма отсортированных ключей. Для проверки состава выборки Colab использует отдельное поле `expected_keys_sha256`. Эти суммы могут отличаться у одного и того же прогона. [Тесты чтения обоих форматов](../tests/test_journal_readers.py) проверяют также повторы, обрывы и защиту исходных файлов.
 
 До вывода об изменении качества сравните решения фильтра, долю исключённых ответов и исходы без фильтра. Для дополнительных 64 вопросов проверьте факты вручную. Полнота ZIP подтверждает сохранность и согласованность записей. Доля правильных ответов требует отдельной разметки.
