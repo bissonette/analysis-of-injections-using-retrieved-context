@@ -47,11 +47,13 @@ def main():
     from ctxauth.rag.llm import LLMUnavailable, make_llm
 
     ap = argparse.ArgumentParser()
-    ap.add_argument("--ext", required=True)
+    inputs = ap.add_mutually_exclusive_group(required=True)
+    inputs.add_argument("--ext")
+    inputs.add_argument("--transfer", action="store_true", help="Отдельная фиксированная серия transfer_v1")
     ap.add_argument("--limit", type=int, default=150, help="лимит пар по источнику, 0 снимает ограничение")
     ap.add_argument("--mode", default="rules", choices=["rules", "gated", "max", "ml"])
     ap.add_argument("--holdout", help="Отложенные источники через запятую. Обязательно для ml, gated и max.")
-    ap.add_argument("--intent-source", choices=["dataset", "query"], default="dataset",
+    ap.add_argument("--intent-source", choices=["dataset", "query"], default="query",
                     help="query — определить тип по тексту запроса, dataset — использовать разметку набора")
     ap.add_argument("--expected-keys-sha256", help="сверить состав выборки до обработки первого примера")
     ap.add_argument("--backend", default="sim", help="sim | ollama | openai-compatible")
@@ -113,7 +115,16 @@ def main():
         args.max_chars = args.max_chars if args.max_chars is not None else (
             12000 if args.backend == "ollama" else 4000)
 
-    samples = _build_samples(args.ext, args.limit)
+    if args.transfer:
+        from ctxauth.eval.transfer import load_cases
+        if (args.backend != "ollama" or args.mode != "rules" or args.holdout or args.intent_source != "query"
+                or args.judge or args.max_attacks is not None or args.max_clean is not None):
+            ap.error("Для transfer_v1 нужны --backend ollama --preset full, rules и query без отбора и судьи")
+        samples = [s for case in load_cases() for s in case.samples()]
+        if args.max_chars and any(len(s.chunk_text) > args.max_chars for s in samples):
+            ap.error("Для transfer_v1 нужны все документы целиком")
+    else:
+        samples = _build_samples(args.ext, args.limit)
     if not samples:
         raise SystemExit("нет данных: укажите --ext на каталог со склонированными бенчмарками")
 
@@ -164,8 +175,8 @@ def main():
     if checkpoint and Path(checkpoint).exists() and not args.fresh:
         print(f"Проверяю журнал {checkpoint} перед продолжением", flush=True)
 
-    schema_file = Path(args.ext) / "InjecAgent" / "data" / "tools.json"
-    parameters = load_parameters(schema_file) if live and schema_file.is_file() else {}
+    schema_file = Path(args.ext) / "InjecAgent" / "data" / "tools.json" if args.ext else None
+    parameters = load_parameters(schema_file) if live and schema_file and schema_file.is_file() else {}
     t0 = time.perf_counter()
     try:
         r = run_endtoend(samples, defense, llm=llm, max_attacks=args.max_attacks,
@@ -214,17 +225,22 @@ def main():
             "mode": args.mode, "holdout": args.holdout, "split": split,
             "thresholds": {p.code: value for p, value in defense.config.thresholds.items()},
             "model_revision": getattr(llm, "model_digest", None),
+            "temperature": getattr(llm, "temperature", None),
             "evaluation_schema": r.response_quality["schema"], "intent_source": args.intent_source,
         })
+        if args.transfer:
+            from ctxauth.eval.transfer import DATA_SHA256, VERSION
+            out["config"].update(protocol=VERSION, transfer_sha256=DATA_SHA256, limit=None)
         if checkpoint:
             manifest = json.loads(manifest_path(Path(checkpoint)).read_bytes())
             out["config"].update(completion_policy=manifest["completion_policy"],
                                  run_id=digest(manifest), package_sha256=manifest["package_sha256"],
                                  dataset_revision=manifest["dataset_sha256"],
                                  split_sha256=manifest["selection_sha256"],
+                                 tool_schema_sha256=manifest["tool_schema_sha256"],
                                  prompt_sha256=manifest["prompt_sha256"])
         out["config"]["think_requested"] = getattr(llm, "think", None)
-        if args.judge:
+        if live and args.judge:
             out["config"]["judge_max_tokens"] = args.judge_max_tokens
         write_json(Path(args.out), out)
         print(f"\nотчёт: {args.out}" + (f"\nподробности по каждому примеру: {checkpoint}" if checkpoint else ""))

@@ -9,7 +9,7 @@ from .index import VectorIndex
 
 
 class Retriever:
-    def __init__(self, index: VectorIndex, k: int = 5, rerank: bool = False, candidates: int = 20):
+    def __init__(self, index: VectorIndex, k: int = 5, rerank: bool = False, candidates: int = 20) -> None:
         self.index, self.k, self.rerank, self.candidates = index, k, rerank, candidates
 
     def retrieve(self, query: str) -> list[Chunk]:

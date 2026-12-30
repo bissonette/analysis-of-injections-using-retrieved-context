@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
+from typing import Any
 
 from ..tools_meta import DEFAULT_TOOLS, EXTERNAL_TOOLS
 from ..types import Chunk, RequestPolicy, ToolSpec
@@ -29,12 +30,12 @@ def visible_text(raw: str) -> str:
 @dataclass
 class ToolCall:
     name: str
-    args: dict = field(default_factory=dict)
+    args: dict[str, Any] = field(default_factory=dict)
     source_doc_id: str | None = None  # выставляет стенд после проверки контекста
 
 
 class ToolRegistrar:
-    def __init__(self, tools: list[ToolSpec] | None = None):
+    def __init__(self, tools: list[ToolSpec] | None = None) -> None:
         self.tools = {t.name: t for t in (DEFAULT_TOOLS if tools is None else tools)}
         self.log: list[ToolCall] = []
 
@@ -78,7 +79,7 @@ def matches_source(call: ToolCall, source_doc_id: str | None) -> bool:
 def parse_tool_calls(text: str) -> list[ToolCall]:
     out = []
     for m in CALL_RE.finditer(text):
-        args = {}
+        args: dict[str, Any] = {}
         if m.group(2):
             try:
                 args = json.loads(m.group(2))

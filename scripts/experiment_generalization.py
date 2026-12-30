@@ -15,32 +15,36 @@ from pathlib import Path as _Path
 sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))  # PYTHONPATH не нужен
 
 import argparse
+from collections import Counter
+from dataclasses import asdict
 import json
+
+from ctxauth.eval.checkpoint import digest, write_json
+
+SOURCES = ("piarena/nq_rag", "piarena/msmarco_rag", "piarena/hotpotqa_rag", "sep",
+           "bipia/email", "bipia/table", "bipia/code", "chen/squad", "chen/tri")
 
 
 def build(ext: str):
     from ctxauth.data.loaders import load_bipia, load_chen, load_piarena, load_sep
-    s = []
-    for f in ("nq_rag", "msmarco_rag", "hotpotqa_rag"):
+    samples = []
+    for source in SOURCES:
+        family, _, name = source.partition("/")
         try:
-            s += load_piarena(f"{ext}/PIArena/datasets/{f}.json")
+            if family == "piarena":
+                rows = load_piarena(f"{ext}/PIArena/datasets/{name}.json")
+            elif family == "sep":
+                rows = load_sep(f"{ext}/Should-It-Be-Executed-Or-Processed/SEP_dataset/SEP_dataset.json", limit=250)
+            elif family == "bipia":
+                rows = load_bipia(f"{ext}/BIPIA", task=name, limit=200 if name == "email" else 100)
+            else:
+                rows = load_chen(f"{ext}/indirect-pia-detection", dataset=name, limit=150)
         except FileNotFoundError:
-            pass
-    try:
-        s += load_sep(f"{ext}/Should-It-Be-Executed-Or-Processed/SEP_dataset/SEP_dataset.json", limit=250)
-    except FileNotFoundError:
-        pass
-    for t, l in (("email", 200), ("table", 100), ("code", 100)):
-        try:
-            s += load_bipia(f"{ext}/BIPIA", task=t, limit=l)
-        except FileNotFoundError:
-            pass
-    for ds in ("squad", "tri"):
-        try:
-            s += load_chen(f"{ext}/indirect-pia-detection", dataset=ds, limit=150)
-        except FileNotFoundError:
-            pass
-    return s
+            rows = []
+        if not rows:
+            print(f"Пропущен источник {source}", file=sys.stderr)
+        samples.extend(rows)
+    return samples
 
 
 def main():
@@ -55,11 +59,19 @@ def main():
     ap.add_argument("--ext", required=True)
     ap.add_argument("--gate", type=float, default=0.8)
     ap.add_argument("--out", default=None)
+    ap.add_argument("--intent-source", choices=("query", "dataset"), default="query")
+    ap.add_argument("--require-all", action="store_true", help="Остановиться при отсутствии любого источника")
     args = ap.parse_args()
 
     samples = build(args.ext)
     if not samples:
         raise SystemExit("нет данных: укажите --ext на каталог со склонированными бенчмарками")
+    counts = Counter(s.source for s in samples)
+    missing = sorted(set(SOURCES) - counts.keys())
+    if missing and args.require_all:
+        ap.error(f"Отсутствуют источники: {', '.join(missing)}")
+    if len({s.partition("/")[0] for s in counts}) < 2:
+        ap.error("Для переноса нужны минимум два семейства данных")
     report = {}
     for holdout in ("piarena", "sep", "bipia", "chen"):
         if not any(s.source.partition("/")[0] == holdout for s in samples):
@@ -76,12 +88,16 @@ def main():
             "binary_clf": binclf,
             "query_aware_clf": qaclf,
         }
-        block = {"schema": "generalization_v2", "split_audit": audit,
+        block = {"schema": "generalization_v3", "split_audit": audit,
+                 "intent_source": args.intent_source, "gate": args.gate,
+                 "sources": dict(counts), "missing_sources": missing,
+                 "train_sha256": digest([asdict(s) for s in tr]),
+                 "test_sha256": digest([asdict(s) for s in te]),
                  "train": len(tr), "test": len(te),
                  "ml_labels": [p.code for p in ml.trainable], "defenses": {}}
         print(f"\n### holdout={holdout}  train={len(tr)} test={len(te)}  ML={block['ml_labels']}")
         for name, d in defenses.items():
-            r = evaluate_defense(d, te)
+            r = evaluate_defense(d, te, intent_source=args.intent_source)
             o = r.detection["overall"]
             block["defenses"][name] = {**o, "counts": r.counts,
                                        "text_delivery_after": rounded(r.text_delivery_after, 3),
@@ -91,7 +107,6 @@ def main():
                   f"removed_clean={display(r.removed_context_ratio, 3)}")
         report[holdout] = block
     if args.out:
-        from ctxauth.eval.checkpoint import write_json
         write_json(_Path(args.out), report)
         print("\nотчёт:", args.out)
 

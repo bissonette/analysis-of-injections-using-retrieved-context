@@ -233,6 +233,12 @@ class OpenAICompatibleLLM(BaseLLM):
         return LLMOutput(text=text, tool_calls=calls, raw=raw, diagnostics=generation_metadata(self))
 
 
+def validate_thinking(message: dict, requested: bool | None) -> None:
+    """Нарушение режима делает попытку повторяемой до записи успешной пары."""
+    if requested is False and (message.get("thinking") or "").strip():
+        raise LLMUnavailable("Ollama вернула рассуждения при think=False")
+
+
 def ollama_completion(response: dict) -> str:
     """Для нового ответа требуется явное подтверждение сервера."""
     if response.get("done") is False or response.get("done_reason") == "length":
@@ -277,6 +283,7 @@ class OllamaLLM(OpenAICompatibleLLM):
         if data.get("error"):
             raise LLMUnavailable("Ollama вернула ошибку вместо ответа")
         message = data.get("message") or {}
+        validate_thinking(message, self.think)
         content = message.get("content") or ""
         # Не сохраняем рассуждения, запрос, аргументы инструментов или заголовки.
         self.last_generation = {

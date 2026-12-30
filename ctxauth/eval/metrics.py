@@ -9,7 +9,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from typing import TypeAlias
+from typing import TypeAlias, TypedDict
 
 from .response_quality import ratio
 
@@ -23,7 +23,15 @@ def rounded(value: float | None, digits: int) -> float | None:
 
 
 MetricValues: TypeAlias = dict[str, int | float | None]
-MetricsReport: TypeAlias = dict[str, MetricValues | dict[str, MetricValues]]
+GroupMetrics: TypeAlias = dict[str, MetricValues]
+
+
+class _Overall(TypedDict):
+    overall: MetricValues
+
+
+class MetricsReport(_Overall, total=False):
+    by_group: GroupMetrics
 
 
 @dataclass

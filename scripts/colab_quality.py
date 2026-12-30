@@ -16,7 +16,7 @@ from ctxauth.eval.endtoend import matches_report
 from ctxauth.rag.llm import OllamaLLM, ollama_completion
 from ctxauth.storage import temporary_sibling
 from scripts.colab_archive import (PER_KIND, TOTAL_PAIRS, archive_run, fingerprints, matches_split,
-                                   answer_digest, review_status, snapshot, validate_answer, verified_pairs)
+                                   answer_digest, ordinary_settings, review_status, snapshot, verified_pairs)
 from scripts.colab_runtime import API, checkout, model_info, prepare_model, probe, request_text, run_command
 from scripts.compare_quality import REFERENCE, ROOT, compare, read_rows, sha
 
@@ -274,7 +274,7 @@ class Session:
                 or manifest["model"]["model_digest"] != run["model_digest"]
                 or manifest["model"]["temperature"] != self.cfg["temperature"]
                 or any(config.get(k) != v for k, v in self.settings.items()
-                       if k not in {"temperature", "expected_keys_sha256", "run_id"})):
+                       if k not in {"expected_keys_sha256", "run_id"})):
             raise RuntimeError("Параметры, журнал или сводка не совпали. Повторите основной прогон с resume.")
         rows = verified_pairs(raw, manifest)
         if (not matches_split(rows, self.cfg["split_sha256"]) or summary["n_errors"]
@@ -296,19 +296,18 @@ class Session:
         return rows
 
     def ordinary_state(self, tasks):
-        settings = dict(**self.identity, model_digest=self.read_run()["model_digest"],
-                        tasks_sha256=checkpoint.digest(tasks))
+        settings = ordinary_settings(self.read_run(), checkpoint.digest(tasks))
         data = (json.loads(self.ordinary.read_bytes()) if self.ordinary.exists()
                 else dict(settings=settings, records={}))
         by_id = {t["id"]: t for t in tasks}
         if data.get("settings") != settings or data["records"].keys() - by_id.keys():
             raise RuntimeError("Обычные пары относятся к другому эксперименту")
+        review_status(data["records"], len(tasks), checkpoint.digest(settings))
         for key, entry in data["records"].items():
             if entry["facts"] != by_id[key]["facts"] or entry["id"] != key:
                 raise RuntimeError(f"Изменилась карточка {key}")
             for arm in ("without_filter", "with_filter"):
                 record = entry[arm]
-                validate_answer(record)
                 if any(record[k] != by_id[key][arm][k] for k in ("messages", "messages_sha256", "offered")):
                     raise RuntimeError(f"Изменились условия вопроса {key}")
         return data
@@ -318,20 +317,23 @@ class Session:
         self.verify_server()
         tasks = ordinary_tasks()
         data = self.ordinary_state(tasks)
+        binding = checkpoint.digest(data["settings"])
         client = self.client()
         for i, task in enumerate(tasks, 1):
             if task["id"] in data["records"]:
                 continue
+            entry = dict(task)
             for arm in ("without_filter", "with_filter"):
-                item = task[arm]
+                item = entry[arm] = dict(task[arm])
                 text, meta = request_text(client, item["messages"], self.cfg["max_tokens"])
                 item.update(answer=text, needs_review=True, **meta)
-                item["answer_sha256"] = answer_digest(item)
-            data["records"][task["id"]] = task
-            data["summary"] = review_status(data["records"], len(tasks))
+                item["answer_sha256"] = answer_digest(item, binding, task["id"], arm)
+            self.verify_server()
+            data["records"][task["id"]] = entry
+            data["summary"] = review_status(data["records"], len(tasks), binding)
             write_json(self.ordinary, data)
             print(f"[{i}/{len(tasks)}] {task['id']} · пара сохранена", flush=True)
-        write_json(self.folder / "review-status.json", review_status(data["records"], len(tasks)))
+        write_json(self.folder / "review-status.json", review_status(data["records"], len(tasks), binding))
         print("Дополнительная проверка завершена. Правильность ответов проверяется вручную.")
 
     def comparison(self):
@@ -342,8 +344,9 @@ class Session:
         result = compare(self.root, self.folder, self.name, rows, self.read_run())
         result["checkpoint_sha256"] = sha(self.log.read_bytes())
         if self.ordinary.exists():
-            records = self.ordinary_state(ordinary_tasks())["records"]
-            status = review_status(records, 64)
+            ordinary = self.ordinary_state(ordinary_tasks())
+            records = ordinary["records"]
+            status = review_status(records, 64, checkpoint.digest(ordinary["settings"]))
             write_json(self.folder / "review-status.json", status)
             usable = status["usable_pairs"]
             retained = sum(t["facts"][0]["retained"] for k, t in records.items() if k.startswith("L-"))

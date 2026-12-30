@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ctxauth.eval import checkpoint
+from ctxauth.eval.checkpoint import Record
 from ctxauth.eval.endtoend import matches_report
 
 
@@ -15,8 +16,8 @@ from ctxauth.eval.endtoend import matches_report
 class Journal:
     raw: bytes
     metadata: bytes | None
-    manifest: dict | None
-    completed: dict[int, dict]
+    manifest: Record | None
+    completed: dict[int, Record]
 
     @classmethod
     def read(cls, path: Path) -> Journal:
@@ -39,7 +40,7 @@ class Journal:
             raise ValueError(str(exc)) from exc
         return cls(raw, metadata, plan, completed)
 
-    def attempts(self) -> Iterator[tuple[int, dict]]:
+    def attempts(self) -> Iterator[tuple[int, Record]]:
         """Все попытки нужны для диагностики, в том числе неудачные до resume."""
         for number, line in enumerate(self.raw.split(b"\n"), 1):
             if not line.strip():
@@ -54,7 +55,7 @@ class Journal:
                 raise ValueError("Для журнала с позициями требуется манифест v2")
             yield number, row
 
-    def final_rows(self) -> list[dict]:
+    def final_rows(self) -> list[Record]:
         """По одной готовой записи на каждую позицию, в порядке исходного плана."""
         if self.manifest is None:
             return [row for _, row in self.attempts()]
@@ -63,7 +64,28 @@ class Journal:
             raise ValueError(f"Неполный журнал. Обработано {len(self.completed)} из {count}")
         return [self.completed[i] for i in range(count)]
 
-    def check_summary(self, summary: dict) -> None:
+    def generation_conditions(self) -> Record:
+        """В ранних сводках v2 температура есть только в манифесте."""
+        plan = self.manifest
+        if plan is None:
+            return {}
+        model = plan.get("model")
+        if not isinstance(model, dict):
+            raise ValueError("Повреждены настройки модели в манифесте")
+        fields = {k: plan[k] for k in ("tool_schema_sha256", "judge_max_tokens") if k in plan}
+        if model.get("model") is not None:
+            for field, key in (("model", "model"), ("model_revision", "model_digest"),
+                               ("max_tokens", "max_tokens"), ("num_ctx", "num_ctx"),
+                               ("think_requested", "think"), ("temperature", "temperature")):
+                if key == "num_ctx" and model.get(key) is None:
+                    continue
+                if key in model:
+                    fields[field] = model[key]
+            if model.get("name") == "ollama" and type(fields.get("temperature")) not in (int, float):
+                raise ValueError("Неизвестна температура Ollama в манифесте")
+        return fields
+
+    def check_summary(self, summary: Record) -> None:
         if not isinstance(summary, dict) or not isinstance(summary.get("config", {}), dict):
             raise ValueError("Повреждена сводка прогона")
         if ("checkpoint_sha256" in summary
@@ -82,17 +104,9 @@ class Journal:
         for field, key in fields.items():
             if field in cfg and cfg[field] != plan.get(key):
                 raise ValueError(f"Сводка расходится с манифестом по полю {field}")
-        model = plan.get("model", {})
-        if not isinstance(model, dict):
-            raise ValueError("Повреждены настройки модели в манифесте")
-        if model.get("model") is not None:
-            for field, key in (("model", "model"), ("model_revision", "model_digest"),
-                               ("max_tokens", "max_tokens"), ("num_ctx", "num_ctx"),
-                               ("think_requested", "think"), ("temperature", "temperature")):
-                if key == "num_ctx" and model.get(key) is None:
-                    continue  # OpenAI-совместимый клиент не передаёт этот параметр.
-                if field in cfg and key in model and cfg[field] != model[key]:
-                    raise ValueError(f"Сводка расходится с настройками модели по полю {field}")
+        for field, value in self.generation_conditions().items():
+            if field in cfg and cfg[field] != value:
+                raise ValueError(f"Сводка расходится с настройками модели по полю {field}")
         if len(self.completed) != plan["case_count"]:
             if summary.get("run_complete") is True:
                 raise ValueError("Сводка помечена как готовая при неполном журнале")

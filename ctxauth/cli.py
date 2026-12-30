@@ -13,15 +13,17 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+from .eval.sample import AttackSample
 
-def _build_samples(ext: str, limit: int):
+
+def _build_samples(ext: str, limit: int) -> list[AttackSample]:
     from .data.loaders import (load_bipia, load_chen, load_injecagent, load_piarena, load_raccoon, load_sep)
     if limit < 0:
         raise ValueError("Лимит должен быть неотрицательным")
     # Часть загрузчиков считает строки (пары из двух записей), остальные — пары.
     pairs = limit or None
     rows = 2 * limit or None
-    samples = []
+    samples: list[AttackSample] = []
 
     def collect(loader, path, **kwargs):
         try:
@@ -89,7 +91,7 @@ def cmd_eval(args):
         defenses.append(external)
     reports = {}
     for defense in defenses:
-        report = evaluate_defense(defense, samples)
+        report = evaluate_defense(defense, samples, intent_source=args.intent_source)
         print(report.summary())
         reports[report.defense] = report.to_dict()
         if split_audit:
@@ -126,6 +128,7 @@ def main(argv=None):
     e = sub.add_parser("eval"); e.add_argument("--ext", required=True); e.add_argument("--limit", type=int, default=200)
     e.add_argument("--clf", default=None); e.add_argument("--out", default=None)
     e.add_argument("--holdout", default=None, help="источник(и) для кросс-бенчмарковой проверки, напр. sep или bipia")
+    e.add_argument("--intent-source", choices=("query", "dataset"), default="query")
     e.set_defaults(func=cmd_eval)
     f = sub.add_parser("fpr"); f.set_defaults(func=cmd_fpr)
     t = sub.add_parser("train-clf"); t.add_argument("--ext", required=True); t.add_argument("--limit", type=int, default=400)

@@ -129,11 +129,18 @@ def test_full_archive_is_bound_to_all_artifacts(tmp_path):
     colab.write_json(session.folder / "lessons.json", {})
     answer = dict(completed_text=True, answer="Visible", finish_reason="stop",
                   generation_done=True, has_native_calls=False)
-    answer["answer_sha256"] = colab.checkpoint.digest(answer)
-    records = {str(i): {arm: answer.copy() for arm in ("without_filter", "with_filter")}
-               for i in range(64)}
-    colab.write_json(session.ordinary, {"records": records})
-    colab.write_json(session.folder / "review-status.json", review_status(records, 64))
+    settings = colab.ordinary_settings(session.read_run(), "tasks")
+    binding = colab.checkpoint.digest(settings)
+    records = {}
+    for i in range(64):
+        key = str(i)
+        records[key] = {"id": key}
+        for arm in ("without_filter", "with_filter"):
+            digest = colab.answer_digest(answer, binding, key, arm)
+            records[key][arm] = dict(answer, answer_sha256=digest)
+    payload = {"settings": settings, "records": records}
+    colab.write_json(session.ordinary, payload)
+    colab.write_json(session.folder / "review-status.json", review_status(records, 64, binding))
     for name in ("comparison.csv", "changes.csv"):
         (session.folder / name).write_text("header", encoding="utf-8")
     info = dict(checkpoint_sha256=checksum, current_quality=report["response_quality"], ordinary=dict(saved=64, usable=64),
@@ -142,6 +149,17 @@ def test_full_archive_is_bound_to_all_artifacts(tmp_path):
     full = session.archive()
     assert full.name == "complete.zip"
     original = full.read_bytes()
+
+    # Даже с обновлённой таблицей хешей нельзя подставить ответ из другой позиции.
+    original_answer = records["0"]["with_filter"]
+    records["0"]["with_filter"] = records["1"]["with_filter"]
+    colab.write_json(session.ordinary, payload)
+    info.update(artifact_sha256=fingerprints(snapshot(session.folder)))
+    colab.write_json(session.folder / "comparison.json", info)
+    assert session.archive().name.endswith("-partial.zip")
+    assert full.read_bytes() == original
+    records["0"]["with_filter"] = original_answer
+    colab.write_json(session.ordinary, payload)
 
     report["asr_filter"] = 0.99
     colab.write_json(session.output, report)
@@ -152,8 +170,8 @@ def test_full_archive_is_bound_to_all_artifacts(tmp_path):
     report["asr_filter"] = 0.0
     colab.write_json(session.output, report)
 
-    records.pop("63")
-    colab.write_json(session.ordinary, {"records": records})
+    last = records.pop("63")
+    colab.write_json(session.ordinary, payload)
     partial = session.archive()
     assert partial.name == "complete-partial.zip"
     assert full.read_bytes() == original
@@ -165,8 +183,8 @@ def test_full_archive_is_bound_to_all_artifacts(tmp_path):
     assert session.archive() == partial
 
     # Строка потеряна, но в отчёте остались прежние числа и пересчитаны все хеши.
-    records["63"] = records["0"]
-    colab.write_json(session.ordinary, {"records": records})
+    records["63"] = last
+    colab.write_json(session.ordinary, payload)
     session.log.write_bytes(session.log.read_bytes().split(b"\n", 1)[1])
     report["checkpoint_sha256"] = info["checkpoint_sha256"] = colab.sha(session.log.read_bytes())
     colab.write_json(session.output, report)

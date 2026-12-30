@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 from collections import Counter
 from pathlib import Path
+from typing import Any, TypeAlias
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from ctxauth.eval import checkpoint
@@ -20,16 +21,26 @@ PER_KIND = 1194
 TOTAL_PAIRS = 2 * PER_KIND
 
 
-def answer_digest(record: dict) -> str:
+Record: TypeAlias = dict[str, Any]
+ARMS = ("without_filter", "with_filter")
+
+
+def ordinary_settings(run: Record, tasks_sha256: str) -> Record:
+    """Состав запуска неизменен при повторном подключении к Colab."""
+    return dict(schema="ordinary_v2", tasks_sha256=tasks_sha256,
+                **{k: run[k] for k in ("settings", "filter_commit", "package_sha256", "benchmarks", "model_digest")})
+
+
+def answer_digest(record: Record, binding: str, task_id: str, arm: str) -> str:
     """Ручные пометки не меняют исходный ответ и параметры генерации."""
     fields = ("answer", "completed_text", "finish_reason", "response_tokens", "messages_sha256",
-              "generation_done", "has_native_calls")
-    return checkpoint.digest({k: record[k] for k in fields if k in record})
+              "generation_done", "has_native_calls", "messages", "offered")
+    return checkpoint.digest([binding, task_id, arm, {k: record[k] for k in fields if k in record}])
 
 
-def validate_answer(record: dict) -> None:
+def validate_answer(record: Record, binding: str, task_id: str, arm: str) -> None:
     if (not isinstance(record.get("answer"), str) or type(record.get("completed_text")) is not bool
-            or record.get("answer_sha256") != answer_digest(record)):
+            or record.get("answer_sha256") != answer_digest(record, binding, task_id, arm)):
         raise ValueError("Повреждён ответ дополнительной пары")
     response = {"done": record.get("generation_done"), "done_reason": record.get("finish_reason")}
     complete = bool(visible_text(record["answer"]).strip() and ollama_completion(response) == "complete"
@@ -38,12 +49,14 @@ def validate_answer(record: dict) -> None:
         raise ValueError("Отметка завершения расходится с ответом")
 
 
-def review_status(records: dict, expected: int) -> dict:
-    for entry in records.values():
-        for arm in ("without_filter", "with_filter"):
-            validate_answer(entry[arm])
+def review_status(records: dict[str, Record], expected: int, binding: str) -> Record:
+    for key, entry in records.items():
+        if entry["id"] != key:
+            raise ValueError("Идентификатор ответа не совпал с вопросом")
+        for arm in ARMS:
+            validate_answer(entry[arm], binding, key, arm)
     saved = len(records)
-    usable = sum(all(entry[arm]["completed_text"] for arm in ("without_filter", "with_filter"))
+    usable = sum(all(entry[arm]["completed_text"] for arm in ARMS)
                  for entry in records.values())
     return dict(expected=expected, saved=saved, pending=expected - saved, usable_pairs=usable,
                 incomplete_text_pairs=saved - usable, manual_review_required=True)
@@ -59,7 +72,7 @@ def fingerprints(files: dict[str, bytes]) -> dict[str, str]:
     return {name: sha(raw) for name, raw in files.items()}
 
 
-def verified_pairs(raw: bytes, manifest: dict) -> list[dict]:
+def verified_pairs(raw: bytes, manifest: Record) -> list[Record]:
     """Применить те же проверки, что при возобновлении основного прогона."""
     if (manifest.get("journal_version") != checkpoint.JOURNAL_VERSION
             or manifest.get("case_count") != TOTAL_PAIRS):
@@ -68,12 +81,12 @@ def verified_pairs(raw: bytes, manifest: dict) -> list[dict]:
     return [saved[i] for i in sorted(saved)]
 
 
-def matches_split(rows: list[dict], expected_hash: str) -> bool:
+def matches_split(rows: list[Record], expected_hash: str) -> bool:
     return (Counter(row["kind"] for row in rows) == {"attack": PER_KIND, "clean": PER_KIND}
             and key_hash(rows) == expected_hash)
 
 
-def _complete(files: dict[str, bytes], comparison: dict) -> bool:
+def _complete(files: dict[str, bytes], comparison: Record) -> bool:
     if not all(name in files for name in (*SOURCE_FILES, *TABLES)):
         return False
     report = json.loads(files["results.json"])
@@ -85,9 +98,13 @@ def _complete(files: dict[str, bytes], comparison: dict) -> bool:
         return False
     if not matches_report(rows, report) or report["response_quality"] != comparison["current_quality"]:
         return False
-    records = json.loads(files["ordinary.json"])["records"]
-    status = review_status(records, 64)
-    return (report["run_complete"] is True and not report["n_errors"]
+    ordinary = json.loads(files["ordinary.json"])
+    settings = ordinary["settings"]
+    if settings != ordinary_settings(run, settings["tasks_sha256"]):
+        return False
+    records = ordinary["records"]
+    status = review_status(records, 64, checkpoint.digest(settings))
+    return bool(report["run_complete"] is True and not report["n_errors"]
             and report["config"]["run_id"] == run_id
             and report["n_attacks"] == report["n_clean"] == PER_KIND
             and report["checkpoint_sha256"] == comparison["checkpoint_sha256"] == sha(files["results.jsonl"])

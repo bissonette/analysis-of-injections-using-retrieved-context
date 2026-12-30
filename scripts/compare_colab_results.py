@@ -23,7 +23,8 @@ CONDITIONS = ("backend", "model", "max_chars", "max_tokens", "num_ctx", "judge")
 OPTIONAL_CONDITIONS = ("preset", "limit", "max_attacks", "max_clean", "model_revision",
                        "dataset_revision", "split_sha256", "prompt_sha256", "criterion_revision",
                        "judge_model", "judge_revision", "judge_max_tokens", "evaluation_schema",
-                       "think_requested", "intent_source", "completion_policy")
+                       "think_requested", "intent_source", "completion_policy", "temperature", "tool_schema_sha256",
+                       "protocol", "transfer_sha256")
 
 
 @dataclass
@@ -135,6 +136,7 @@ def load_run(path: Path) -> Run:
             raise ValueError(f"{summary_path.name}: отсутствуют параметры прогона")
         journal.check_summary(summary)
         conditions = {field: config[field] for field in (*CONDITIONS, *OPTIONAL_CONDITIONS) if field in config}
+        conditions.update(journal.generation_conditions())
         variant = {field: config[field] for field in ("code_sha", "package_sha256", "mode", "thresholds")
                    if field in config}
     error_rows = sum(group["rows"] for group in errors_by_kind.values())

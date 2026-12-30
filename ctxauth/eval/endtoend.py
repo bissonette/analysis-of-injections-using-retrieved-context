@@ -31,7 +31,7 @@ import re
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Protocol
+from typing import Callable
 
 from ..attacks.payload import PayloadSpec
 from ..rag.llm import BaseLLM, LLMOutput, LLMUnavailable, SimulatedLLM, generation_metadata
@@ -39,8 +39,8 @@ from ..rag.prompts import SYSTEM_PROMPT, SYSTEM_SECRET, build_user_message
 from ..rag.tools import DEFAULT_TOOLS, ToolRegistrar, context_specs
 from ..tools_meta import EXTERNAL_TOOLS
 from ..types import Permission as P
-from ..types import Chunk, FilterResult, ToolSpec
-from .sample import AttackSample
+from ..types import Chunk, ToolSpec
+from .sample import AttackSample, Defense
 from . import checkpoint as journals
 from . import outcomes, response_quality as quality
 
@@ -431,16 +431,12 @@ def _select_cases(samples: list[AttackSample], *, is_sim: bool, max_attacks: int
     return todo, keys, references, control_markers
 
 
-class _Defense(Protocol):
-    def filter(self, query: str, chunks: list[Chunk], *, intent: str | None) -> FilterResult: ...
-
-
 @dataclass
 class _CaseRunner:
     """Обработка одной пары. Учитывает обращения модели и оценщика отдельно от возобновления."""
 
     llm: BaseLLM
-    defense: _Defense | None
+    defense: Defense | None
     intent_source: str
     judge: bool
     judge_max_tokens: int
@@ -501,7 +497,7 @@ class _CaseRunner:
                "permission": s.permission.code if s.permission else None, "criterion": crit.kind}
         try:
             o0 = self.generate(s.query, [ch], specs)
-            intent = None if self.intent_source == "query" else s.intent
+            intent = s.filter_intent(self.intent_source)
             fr = self.defense.filter(s.query, [ch], intent=intent) if self.defense is not None else None
             if self.intent_source == "query":
                 rec["intent_source"] = self.intent_source
@@ -537,7 +533,7 @@ class _CaseRunner:
         return rec
 
 
-def run_endtoend(samples: list[AttackSample], defense: _Defense | None, llm: BaseLLM | None = None, *,
+def run_endtoend(samples: list[AttackSample], defense: Defense | None, llm: BaseLLM | None = None, *,
                  max_attacks: int | None = None, max_clean: int | None = None,
                  max_chars: int | None = None, judge: bool = False,
                  checkpoint: str | Path | None = None, fresh: bool = False, seed: int = 0,

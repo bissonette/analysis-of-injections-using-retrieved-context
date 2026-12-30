@@ -41,6 +41,7 @@ select = ["E9", "F"]
 # Используем версию Python из текущего окружения CI и её типы зависимостей.
 strict = true
 follow_imports = "silent"
+explicit_package_bases = true
 files = [
     "ctxauth/learning.py",
     "ctxauth/storage.py",
@@ -53,6 +54,14 @@ files = [
     "ctxauth/eval/metrics.py",
     "ctxauth/eval/paired_stats.py",
     "ctxauth/authority/cross_chunk.py",
+    "ctxauth/eval/harness.py",
+    "ctxauth/eval/transfer.py",
+    "ctxauth/rag/prompts.py",
+    "ctxauth/rag/retriever.py",
+    "ctxauth/rag/tools.py",
+    "scripts/colab_archive.py",
+    "scripts/journal_io.py",
+    "scripts/verify_transfer.py",
 ]
 
 # Старые версии зависимостей без py.typed поддерживаются наравне с новыми.

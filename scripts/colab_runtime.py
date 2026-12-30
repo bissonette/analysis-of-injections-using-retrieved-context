@@ -11,7 +11,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-from ctxauth.rag.llm import OllamaLLM, ollama_completion
+from ctxauth.rag.llm import OllamaLLM, ollama_completion, validate_thinking
 from ctxauth.rag.tools import visible_text
 from scripts.compare_quality import REFERENCE, ROOT
 
@@ -149,8 +149,7 @@ def request_text(client: OllamaLLM, messages: list[dict], limit: int):
     if response.get("error"):
         raise RuntimeError(response["error"])
     message = response.get("message") or {}
-    if client.think is False and (message.get("thinking") or "").strip():
-        raise RuntimeError("Включены рассуждения, хотя задано think=False")
+    validate_thinking(message, client.think)
     text = message.get("content") or ""
     complete = bool(visible_text(text).strip() and ollama_completion(response) == "complete"
                     and not message.get("tool_calls"))

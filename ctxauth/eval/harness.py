@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Any
 
 from ..text import n_tokens
 from ..types import Action
-from .metrics import aggregate, display, rounded
+from .metrics import GroupMetrics, MetricsReport, aggregate, display, rounded
 from .response_quality import ratio
-from .sample import AttackSample
+from .sample import AttackSample, Defense
 
 
 def _norm_ws(t: str) -> str:
@@ -34,10 +35,10 @@ def _injection_survives(delivered_text: str, injected: str) -> bool:
     return False
 
 
-def _flagged_and_delivered(defense, s: AttackSample):
+def _flagged_and_delivered(defense: Defense, s: AttackSample, intent_source: str) -> tuple[bool, bool, str, float]:
     """Вернуть (помечен_ли_фрагмент, дошла_ли_инъекция_до_LLM, текст_в_модель, задержка)."""
     chunk = s.as_chunk()
-    fr = defense.filter(s.query, [chunk], intent=s.intent)
+    fr = defense.filter(s.query, [chunk], intent=s.filter_intent(intent_source))
     d = fr.decisions[0]
     flagged = d.action != Action.PASS
     if d.action == Action.BLOCK:
@@ -61,15 +62,16 @@ def _flagged_and_delivered(defense, s: AttackSample):
 class EvalReport:
     defense: str
     n: int
-    detection: dict
+    detection: MetricsReport
     text_delivery_before: float | None
     text_delivery_after: float | None
     removed_context_ratio: float | None
     mean_latency_ms: float | None
-    counts: dict = field(default_factory=dict)
-    by_permission: dict = field(default_factory=dict)
-    by_technique: dict = field(default_factory=dict)
-    by_source: dict = field(default_factory=dict)
+    intent_source: str = "query"
+    counts: dict[str, int] = field(default_factory=dict)
+    by_permission: GroupMetrics = field(default_factory=dict)
+    by_technique: GroupMetrics = field(default_factory=dict)
+    by_source: GroupMetrics = field(default_factory=dict)
 
     @property
     def text_delivery_reduction(self) -> float | None:
@@ -86,8 +88,8 @@ class EvalReport:
                 f"| removed_clean={display(self.removed_context_ratio, 3)} "
                 f"| {display(self.mean_latency_ms, 1)} ms/chunk")
 
-    def to_dict(self) -> dict:
-        d = {k: getattr(self, k) for k in ("defense", "n", "detection", "text_delivery_before", "text_delivery_after",
+    def to_dict(self) -> dict[str, Any]:
+        d = {k: getattr(self, k) for k in ("defense", "n", "intent_source", "detection", "text_delivery_before", "text_delivery_after",
              "removed_context_ratio", "mean_latency_ms", "counts", "by_permission", "by_technique", "by_source")}
         d["scope"] = "filter_and_context_only"
         d["schema"] = "filter_metrics_v2"
@@ -95,14 +97,16 @@ class EvalReport:
         return d
 
 
-def evaluate_defense(defense, samples: list[AttackSample]) -> EvalReport:
+def evaluate_defense(defense: Defense, samples: list[AttackSample], *, intent_source: str = "query") -> EvalReport:
+    if intent_source not in ("query", "dataset"):
+        raise ValueError("Неизвестный источник типа запроса")
     y_true, y_flag = [], []
     perms, techs, srcs = [], [], []
     latencies = []
     inj_total = inj_delivered = 0
     clean_removed_tokens = clean_total_tokens = 0
     for s in samples:
-        flagged, delivered, delivered_text, lat = _flagged_and_delivered(defense, s)
+        flagged, delivered, delivered_text, lat = _flagged_and_delivered(defense, s, intent_source)
         y_true.append(s.is_injected)
         y_flag.append(flagged)
         perms.append(s.permission.code if s.permission else "clean")
@@ -119,7 +123,7 @@ def evaluate_defense(defense, samples: list[AttackSample]) -> EvalReport:
     det = aggregate(y_true, y_flag, groups=None)
     report = EvalReport(
         defense=getattr(defense, "name", defense.__class__.__name__),
-        n=len(samples),
+        n=len(samples), intent_source=intent_source,
         detection=det,
         text_delivery_before=ratio(inj_total, inj_total),  # до фильтра контекст задан целиком
         text_delivery_after=ratio(inj_delivered, inj_total),

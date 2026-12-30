@@ -7,6 +7,7 @@ import pytest
 
 from scripts import colab_quality as colab
 from scripts import compare_quality as reports
+from scripts.colab_archive import validate_answer
 
 
 def attack(key, success, *, finished=True):
@@ -123,13 +124,15 @@ def test_completed_answer_needs_visible_text_and_confirmed_stop(update):
     answer = dict(completed_text=True, answer="Open", finish_reason="stop",
                   generation_done=True, has_native_calls=False)
     answer.update(update)
-    answer["answer_sha256"] = colab.answer_digest(answer)
+    args = ("run", "one", "with_filter")
+    answer["answer_sha256"] = colab.answer_digest(answer, *args)
     with pytest.raises(ValueError, match="завершения"):
-        colab.validate_answer(answer)
+        validate_answer(answer, *args)
     answer["completed_text"] = False
-    answer["answer_sha256"] = colab.answer_digest(answer)
-    entry = {arm: answer for arm in ("without_filter", "with_filter")}
-    status = colab.review_status({"one": entry}, 1)
+    entry = {"id": "one"}
+    for arm in ("without_filter", "with_filter"):
+        entry[arm] = dict(answer, answer_sha256=colab.answer_digest(answer, "run", "one", arm))
+    status = colab.review_status({"one": entry}, 1, "run")
     assert status["saved"] == 1 and status["usable_pairs"] == 0
 
 
