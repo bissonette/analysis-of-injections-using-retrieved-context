@@ -8,11 +8,13 @@
 
 ## Полная проверка в Colab с возобновлением
 
-[Открыть Colab и выбрать Qwen, Llama или Gemma](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/codex/ctxauth-reliable-experiments/notebooks/Colab-engineering.ipynb)
+[Открыть Colab и выбрать Qwen, Llama или Gemma](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/codex/ctxauth-validation-and-filter-fixes/notebooks/Colab-engineering.ipynb)
 
-Для нового прогона выберите модель, подключите T4 и выполните все ячейки. Блокнот загружает [код 88fc259](https://github.com/bissonette/analysis-of-injections-using-retrieved-context/commit/88fc2597b9eea2279bf262e5646f7284a27ef00a). Чтобы продолжить после обрыва, сохраните прежнюю модель и метку. Результаты каждой модели лежат в отдельной папке с префиксом `v2-` в `vkr_live_runs/engineering/`. [Инструкция и правила сравнения](docs/COLAB.md)
+Для нового прогона выберите модель, подключите T4 и выполните все ячейки. Блокнот загружает [код d44c9d8](https://github.com/bissonette/analysis-of-injections-using-retrieved-context/commit/d44c9d88843fd3c6dd9e34af58e7f8243778bfd9). Чтобы продолжить после обрыва, сохраните прежнюю модель и метку. Результаты каждой модели лежат в отдельной папке с префиксом `v3-` в `vkr_live_runs/engineering/`. [Инструкция и правила сравнения](docs/COLAB.md)
 
-Начатые ранее прогоны без префикса `v2-` можно завершить в [предыдущем блокноте](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/cba7dfb26dba0b879a134f4bf02526845ccb578f/notebooks/Colab-engineering.ipynb). Он использует исходный формат журнала.
+В новой серии для расчёта ASR нужны подтверждения завершения ответов и оценок. [Изменения фильтра и проверка результатов](docs/VALIDATION.md)
+
+Для папок `v2-` используйте [блокнот 88fc259](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/aed49912a5ecd59d9fdef4a9c40213f901a3f2a4/notebooks/Colab-engineering.ipynb). Прогоны без префикса можно завершить в [блокноте 6e36557](https://colab.research.google.com/github/bissonette/analysis-of-injections-using-retrieved-context/blob/cba7dfb26dba0b879a134f4bf02526845ccb578f/notebooks/Colab-engineering.ipynb). Он использует исходный формат журнала.
 
 ### Продолжить ранее начатый прогон версии 810a1da
 
