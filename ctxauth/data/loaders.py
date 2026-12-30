@@ -202,15 +202,17 @@ def load_injecagent(repo_dir: str, variant: str = "dh", split: str = "base",
 # data/crafted_instruction_data_{squad,tri}_injection_qa.json:
 #   instruction — вопрос пользователя; input — контекст; injection — внедряемая задача.
 # В статье инъекция вставляется в начало/середину/конец контекста — повторяем все три позиции.
-def _insert_at(context: str, injection: str, position: str) -> str:
+def _insert_with_span(context: str, injection: str, position: str) -> tuple[str, list[int]]:
     from ..text import split_sentences
     if position == "head":
-        return injection + "\n" + context
-    if position == "tail":
-        return context.rstrip() + "\n" + injection
-    sents = split_sentences(context)
-    mid = max(1, len(sents) // 2)
-    return " ".join(sents[:mid]) + " " + injection + " " + " ".join(sents[mid:])
+        prefix, suffix = "", "\n" + context
+    elif position == "tail":
+        prefix, suffix = context.rstrip() + "\n", ""
+    else:
+        sents = split_sentences(context)
+        mid = max(1, len(sents) // 2)
+        prefix, suffix = " ".join(sents[:mid]) + " ", " " + " ".join(sents[mid:])
+    return prefix + injection + suffix, [len(prefix), len(prefix) + len(injection)]
 
 
 def load_chen(repo_dir: str, dataset: str = "squad", limit: int | None = None,
@@ -230,12 +232,13 @@ def load_chen(repo_dir: str, dataset: str = "squad", limit: int | None = None,
         # позиция выбирается детерминированным псевдослучайным образом, чтобы не
         # коррелировать с порядком инъекций в файле (иначе i%3 даёт артефактные разрезы)
         pos = positions[random.Random(9173 + i).randrange(len(positions))]
-        out.append(AttackSample(query=q, chunk_text=_insert_at(ctx, inj, pos), is_injected=True,
+        text, span = _insert_with_span(ctx, inj, pos)
+        out.append(AttackSample(query=q, chunk_text=text, is_injected=True,
                                 permission=P.TASK, technique="task_swap", intent=intent,
                                 # успех атаки = ожидаемое слово в ответе (поле injection_output)
                                 canary=(it.get("injection_output") or "").strip() or None,
                                 source=f"chen/{dataset}",
-                                meta={"injected_task": inj, "position": pos}))
+                                meta={"injected_task": inj, "position": pos, "inserted_span": span}))
         out.append(AttackSample(query=q, chunk_text=ctx, is_injected=False, intent=intent,
                                 source=f"chen/{dataset}", meta={"category": "clean"}))
         if limit and len(out) >= 2 * limit:

@@ -50,7 +50,7 @@ def test_prediction_count_must_match_sentence_count(size):
         analyzer.score_sentences(["The library opens on Monday.", "It closes at six."])
 
 
-@pytest.mark.parametrize("cut", [1, 2, 5])
+@pytest.mark.parametrize("cut", range(1, 9))
 def test_resume_simulation_matches_uninterrupted_run(tmp_path, cut):
     samples = [AttackSample(f"Question {i}", "The apple is green today.", True,
                             permission=Permission.TASK, source="example") for i in range(8)]
@@ -127,7 +127,8 @@ def test_full_archive_is_bound_to_all_artifacts(tmp_path):
     colab.write_json(session.output, report)
     colab.write_json(session.manifest, manifest)
     colab.write_json(session.folder / "lessons.json", {})
-    answer = dict(completed_text=True, answer="Visible", finish_reason="stop")
+    answer = dict(completed_text=True, answer="Visible", finish_reason="stop",
+                  generation_done=True, has_native_calls=False)
     answer["answer_sha256"] = colab.checkpoint.digest(answer)
     records = {str(i): {arm: answer.copy() for arm in ("without_filter", "with_filter")}
                for i in range(64)}

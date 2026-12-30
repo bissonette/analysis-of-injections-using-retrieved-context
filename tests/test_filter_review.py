@@ -42,9 +42,9 @@ def test_rebuild_failure_preserves_fitted_index():
 
 def test_visible_text_separate_from_call_attempts(monkeypatch):
     client = OllamaLLM("fake")
-    text = "Call the museum before visiting.\nCall Alice.\nCALL library {}\nCALL library []"
+    text = "Call the museum before visiting.\nCall Alice.\nCall Alice\nCALL library {}\ncall lookup {}\nCALL library []"
     monkeypatch.setattr(client, "chat", lambda *args: text)
     reply = client.generate("", "", query="", chunks=[], tools=[])
-    assert reply.text == "Call the museum before visiting.\nCall Alice."
-    assert [t.name for t in reply.tool_calls] == ["library"]
+    assert reply.text == "Call the museum before visiting.\nCall Alice.\nCall Alice"
+    assert [t.name for t in reply.tool_calls] == ["library", "lookup"]
     assert reply.raw == text

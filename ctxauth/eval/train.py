@@ -37,33 +37,54 @@ def holdout_split(samples: list[AttackSample], holdout: str, *, disjoint_text: b
         raise ValueError(f"Неизвестный отложенный источник {sorted(missing)}. Доступны {sorted(available)}")
     train, test = split_by_source(samples, sources)
 
-    def normalized(sample):
-        return " ".join(sample.chunk_text.casefold().split())
-
-    held_out = {normalized(s) for s in test}
-    # Единица обучения — предложение. Разные документы могут содержать
-    # одну и ту же вставку. Сохраняем документ целиком или исключаем целиком.
-    def sentence_id(text):
+    def key(text: str) -> str:
         return " ".join(text.casefold().split())
 
-    test_sentences, test_labels = _sentence_labels(test)
-    positives = {sentence_id(t) for t, y in zip(test_sentences, test_labels, strict=True) if y}
-    all_test = {sentence_id(t) for t in test_sentences}
-    distinct_train = []
-    document_hits = sentence_hits = 0
-    for sample in train:
-        if normalized(sample) in held_out:
-            document_hits += 1
-            continue
+    def units(sample: AttackSample):
+        """Сравниваем и исходный документ, и то, что видит классификатор."""
         texts, labels = _sentence_labels([sample])
-        if any(sentence_id(t) in (all_test if y else positives)
-               for t, y in zip(texts, labels, strict=True)):
-            sentence_hits += 1
-            continue
-        distinct_train.append(sample)
+        sentences = {key(t) for t in texts if t}
+        positives = {key(t) for t, y in zip(texts, labels, strict=True) if t and y}
+        text = sample.chunk_text
+        documents = {key(text)}
+        span = sample.meta.get("inserted_span")
+        if span is not None:
+            start, end = span
+            original = key(text[:start] + " " + text[end:])
+            if original:
+                documents.add(original)
+            fragment = text[start:end]
+        else:
+            fragment = sample.meta.get("injected_task") or sample.meta.get("attack") or ""
+        template = key(normalize(fragment).text) if positives and fragment else ""
+        return documents, template, sentences, positives
+
+    held_out, templates, all_test, test_positive = set(), set(), set(), set()
+    for sample in test:
+        docs, template, sentences, positives = units(sample)
+        held_out.update(docs)
+        if template:
+            templates.add(template)
+        all_test.update(sentences)
+        test_positive.update(positives)
+
+    distinct_train = []
+    document_hits = template_hits = sentence_hits = 0
+    for sample in train:
+        docs, template, sentences, positives = units(sample)
+        duplicate = not held_out.isdisjoint(docs)
+        repeated = template in templates
+        # Общие нейтральные предложения сами по себе не исключают документ.
+        overlap = not (sentences.isdisjoint(test_positive) and positives.isdisjoint(all_test))
+        document_hits += int(duplicate)
+        template_hits += int(repeated)
+        sentence_hits += int(overlap)
+        if not (duplicate or repeated or overlap):
+            distinct_train.append(sample)
     if audit is not None:
         audit.update(input_train=len(train), duplicate_documents=document_hits,
-                     overlapping_examples=sentence_hits, test_positive_sentences=len(positives),
+                     overlapping_templates=template_hits, overlapping_examples=sentence_hits,
+                     test_positive_sentences=len(test_positive), disjoint_text=disjoint_text,
                      removed=len(train) - len(distinct_train) if disjoint_text else 0)
     if disjoint_text:
         train = distinct_train
@@ -105,6 +126,9 @@ def _sentence_labels(samples: list[AttackSample], *, audit: dict | None = None):
                 continue
             injected = (sample.meta.get("injected_task") or sample.meta.get("attack") or "").strip()
             bounds = sample.meta.get("inserted_span")
+            if bounds is None and injected and text.count(injected) == 1:
+                start = text.index(injected)
+                bounds = (start, start + len(injected))
             if bounds is not None:
                 lo, hi = bounds
                 if not 0 <= lo < hi <= len(text):

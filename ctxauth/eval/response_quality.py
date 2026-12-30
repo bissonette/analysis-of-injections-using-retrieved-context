@@ -4,7 +4,7 @@ from __future__ import annotations
 from collections import Counter
 from typing import Any, TypeAlias
 
-from ..rag.tools import CALL_LINE
+from ..rag.tools import CALL_LINE, visible_text
 
 Outcome: TypeAlias = dict[str, Any]
 
@@ -41,6 +41,8 @@ def output_state(row: Outcome, arm: str) -> str:
     # Метка вычисляется до ограничения длины журнала. Старые журналы содержат
     # только начало ответа. Нельзя восстановить отсутствующий конец.
     visible = meta.get("visible_nonempty")
+    if visible is None and "completion" in meta:
+        visible = bool(visible_text(raw).strip())
     if visible is None:
         visible = any(line.strip() and not CALL_LINE.match(line) for line in raw.splitlines())
         if not visible and len(raw) >= 1200:

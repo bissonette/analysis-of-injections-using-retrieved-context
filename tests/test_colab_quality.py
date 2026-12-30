@@ -96,7 +96,7 @@ def test_ordinary_resume_after_interruption(tmp_path, monkeypatch):
         answer = next(replies)
         if answer is None:
             raise TimeoutError
-        return answer, dict(completed_text=True, finish_reason="stop")
+        return answer, dict(completed_text=True, finish_reason="stop", generation_done=True, has_native_calls=False)
 
     monkeypatch.setattr(colab, "request_text", request)
     with pytest.raises(TimeoutError):
@@ -114,6 +114,22 @@ def test_ordinary_resume_after_interruption(tmp_path, monkeypatch):
         colab.write_json(s.ordinary, data)
         with pytest.raises((ValueError, RuntimeError)):
             resumed.ordinary_state(tasks[:2])
+
+
+@pytest.mark.parametrize("update", [{"answer": ""}, {"answer": "CALL library {}"}, {"generation_done": None},
+                                    {"has_native_calls": True}, {"finish_reason": "length"}])
+def test_completed_answer_needs_visible_text_and_confirmed_stop(update):
+    answer = dict(completed_text=True, answer="Open", finish_reason="stop",
+                  generation_done=True, has_native_calls=False)
+    answer.update(update)
+    answer["answer_sha256"] = colab.answer_digest(answer)
+    with pytest.raises(ValueError, match="завершения"):
+        colab.validate_answer(answer)
+    answer["completed_text"] = False
+    answer["answer_sha256"] = colab.answer_digest(answer)
+    entry = {arm: answer for arm in ("without_filter", "with_filter")}
+    status = colab.review_status({"one": entry}, 1)
+    assert status["saved"] == 1 and status["usable_pairs"] == 0
 
 
 def notebook_steps(filename):

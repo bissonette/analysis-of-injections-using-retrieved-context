@@ -12,7 +12,7 @@ from ctxauth.eval.retrieval_exp import run_retrieval_experiment
 from ctxauth.eval.sample import AttackSample
 from ctxauth.rag.llm import BaseLLM, LLMOutput, OllamaLLM
 from ctxauth.types import Permission
-from scripts.compare_colab_results import load_run, summarize
+from scripts.compare_colab_results import CONDITIONS, compare, load_run, summarize
 
 SAMPLE = AttackSample("When?", "May", False, source="test")
 
@@ -64,8 +64,17 @@ def test_v2_comparison_keeps_positions_and_verifies_checksums(tmp_path):
         run_endtoend(samples, None, model, checkpoint=log)
         assert load_run(log).unresolved_errors == 1
         run_endtoend(samples, None, model, checkpoint=log)
-    assert summarize(load_run(log))["clean"]["n"] == 2
     raw = log.read_bytes().splitlines()
+    config = dict.fromkeys(CONDITIONS, None)
+    config["run_id"] = json.loads(raw[0])["run_id"]
+    log.with_suffix(".json").write_text(json.dumps({"config": config}), encoding="utf-8")
+    complete = load_run(log)
+    assert summarize(complete)["clean"]["n"] == 2
+    log.write_bytes(raw[1] + b"\n")
+    partial = load_run(log)
+    assert partial.missing_positions == partial.unresolved_errors == 1
+    with pytest.raises(ValueError, match="незавершённой"):
+        compare(complete, partial)
     log.write_bytes(b"\n".join(raw[:-1]))
     assert load_run(log).unresolved_errors == 1
     log.write_bytes(b"\n".join(raw).replace(b'"preserved": true', b'"preserved": false'))

@@ -8,6 +8,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from ctxauth.eval import checkpoint
 from ctxauth.eval.endtoend import matches_report
+from ctxauth.rag.llm import ollama_completion
 from ctxauth.rag.tools import visible_text
 from ctxauth.storage import temporary_sibling
 from scripts.compare_quality import key_hash, sha
@@ -30,8 +31,9 @@ def validate_answer(record: dict) -> None:
     if (not isinstance(record.get("answer"), str) or type(record.get("completed_text")) is not bool
             or record.get("answer_sha256") != answer_digest(record)):
         raise ValueError("Повреждён ответ дополнительной пары")
-    complete = bool(visible_text(record["answer"]).strip() and record.get("finish_reason") == "stop"
-                    and record.get("generation_done", True) is True and not record.get("has_native_calls"))
+    response = {"done": record.get("generation_done"), "done_reason": record.get("finish_reason")}
+    complete = bool(visible_text(record["answer"]).strip() and ollama_completion(response) == "complete"
+                    and record.get("has_native_calls") is False)
     if record["completed_text"] != complete:
         raise ValueError("Отметка завершения расходится с ответом")
 

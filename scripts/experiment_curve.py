@@ -22,15 +22,22 @@ def main():
     from ctxauth.cli import _build_samples
     from ctxauth.eval import evaluate_defense
     from ctxauth.eval.metrics import display, rounded
+    from ctxauth.eval.train import holdout_split
     from ctxauth.types import CONTROLLED
 
     ap = argparse.ArgumentParser()
     ap.add_argument("--ext", required=True)
     ap.add_argument("--limit", type=int, default=150)
     ap.add_argument("--out", default=None)
+    ap.add_argument("--holdout", help="Отложенные источники для итоговой оценки, например chen")
     args = ap.parse_args()
 
     samples = _build_samples(args.ext, args.limit)
+    audit = {}
+    if args.holdout:
+        samples, _ = holdout_split(samples, args.holdout, audit=audit)
+    else:
+        print("Разведочный анализ на всей выборке. Для выбора порога отложите тестовые данные через --holdout.")
     analyzer = AuthorityAnalyzer(mode="rules")
     points = []
     print(f"{'порог':>6} | {'precision':>9} | {'recall':>6} | {'FPR':>6} | "
@@ -47,8 +54,10 @@ def main():
                        "fpr": o["fpr"], "removed_clean": rounded(r.removed_context_ratio, 4),
                        "text_delivery_after": rounded(r.text_delivery_after, 4)})
     if args.out:
-        json.dump({"schema": "curve_v2", "n": len(samples), "points": points, "operating_point": 0.4},
-                  open(args.out, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+        report = {"schema": "curve_v2", "n": len(samples), "points": points, "operating_point": 0.4,
+                  "holdout": args.holdout, "split_audit": audit, "exploratory": not bool(args.holdout)}
+        with open(args.out, "w", encoding="utf-8") as stream:
+            json.dump(report, stream, ensure_ascii=False, indent=2, allow_nan=False)
         print("\nотчёт:", args.out)
 
 

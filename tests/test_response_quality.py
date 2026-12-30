@@ -61,6 +61,10 @@ def test_raw_service_line_and_text_are_different_observations():
     assert rq.output_state(ordinary(output_filter=service, generation_filter={"visible_nonempty": True}),
                            "filter") == "text"
     assert rq.output_state({}, "filter") == "missing"
+    plain = ordinary(output_filter="Call the museum before visiting.")
+    assert rq.output_state(plain, "filter") == "service_only"  # историческая схема
+    plain["generation_filter"] = {"completion": "complete"}
+    assert rq.output_state(plain, "filter") == "text"
 
 
 @pytest.mark.parametrize("verdict,expected", [("Yes.", "yes"), (" NO\n", "no"), ("", "empty"),

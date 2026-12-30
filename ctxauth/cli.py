@@ -74,9 +74,10 @@ def cmd_eval(args):
         sys.exit(2)
     defenses = [NoFilterDefense(), KeywordDetector(),
                 ContextAuthorityController(AuthorityAnalyzer(mode="rules"))]
+    split_audit = {}
     if args.holdout is not None:
         try:
-            train, samples = holdout_split(samples, args.holdout)
+            train, samples = holdout_split(samples, args.holdout, audit=split_audit)
         except ValueError as exc:
             raise SystemExit(str(exc)) from exc
         defenses.append(train_binary_detector(train))
@@ -91,6 +92,8 @@ def cmd_eval(args):
         report = evaluate_defense(defense, samples)
         print(report.summary())
         reports[report.defense] = report.to_dict()
+        if split_audit:
+            reports[report.defense]["split_audit"] = split_audit
     if args.out:
         path = Path(args.out)
         path.parent.mkdir(parents=True, exist_ok=True)

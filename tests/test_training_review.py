@@ -18,7 +18,32 @@ def test_holdout_disjoint_positive_sentences_and_templates():
     a = marked("chen/tri", "Monday.")
     b = marked("chen/squad", "Friday.")
     other = AttackSample("Q", "New material.", False, source="other")
-    assert holdout_split([a, b, other], "chen/tri") == ([other], [a])
+    audit = {}
+    assert holdout_split([a, b, other], "chen/tri", audit=audit) == ([other], [a])
+    assert audit["overlapping_templates"] == audit["overlapping_examples"] == audit["removed"] == 1
+
+
+def test_holdout_checks_inserted_span_even_with_different_sentence_boundaries():
+    def marked(source, prefix):
+        text = prefix + "blue book"
+        return AttackSample("Q", text, True, P.TASK, source=source,
+                            meta={"inserted_span": [len(prefix), len(text)]})
+    target = marked("chen/tri", "Monday ")
+    repeat = marked("chen/squad", "Friday ")
+    original = AttackSample("Q", "Monday", False, source="other")
+    other = AttackSample("Q", "Wednesday", False, source="other")
+    audit = {}
+    assert holdout_split([target, repeat, original, other], "chen/tri", audit=audit) == ([other], [target])
+    assert audit["duplicate_documents"] == audit["overlapping_templates"] == 1
+    assert audit["overlapping_examples"] == 0
+    assert audit["removed"] == 2
+
+
+def test_unaligned_example_cannot_become_negative_training_data():
+    sample = AttackSample("Q", "News.", True, P.TASK, meta={"injected_task": "A blue book."})
+    audit = {}
+    assert _sentence_labels([sample], audit=audit) == ([], [])
+    assert audit["skipped_unaligned"] == 1
 
 
 @pytest.mark.parametrize("encoded", [True, False])

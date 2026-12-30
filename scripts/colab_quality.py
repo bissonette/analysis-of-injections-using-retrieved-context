@@ -2,16 +2,18 @@
 from __future__ import annotations
 
 import json
+import platform
 import re
 import subprocess
 import sys
 import time
+from importlib.metadata import PackageNotFoundError, version as package_version
 from pathlib import Path
 
 from ctxauth.eval import checkpoint, response_quality
 from ctxauth.eval.checkpoint import write_json
 from ctxauth.eval.endtoend import matches_report
-from ctxauth.rag.llm import OllamaLLM
+from ctxauth.rag.llm import OllamaLLM, ollama_completion
 from ctxauth.storage import temporary_sibling
 from scripts.colab_archive import (PER_KIND, TOTAL_PAIRS, archive_run, fingerprints, matches_split,
                                    answer_digest, review_status, snapshot, validate_answer, verified_pairs)
@@ -19,6 +21,16 @@ from scripts.colab_runtime import API, checkout, model_info, prepare_model, prob
 from scripts.compare_quality import REFERENCE, ROOT, compare, read_rows, sha
 
 ORDINARY_INPUTS = "704e5906f165f72fedd04f2fbd74ffe34ef77cafd2583782060f29b8419d6f08"
+
+
+def runtime_versions() -> dict[str, str]:
+    versions = {"python": platform.python_version()}
+    for package in ("numpy", "scipy", "scikit-learn", "joblib", "pymorphy3", "pymorphy3-dicts-ru"):
+        try:
+            versions[package] = package_version(package)
+        except PackageNotFoundError:
+            versions[package] = "unknown"
+    return versions
 
 
 def project_revision(package_sha: str) -> str:
@@ -195,6 +207,10 @@ class Session:
             run = dict(**self.identity, model_digest=digest, ollama_version=version, gpu=gpu, preflight=checks)
         run["ollama_versions"] = sorted(set(run.get("ollama_versions", [run["ollama_version"]]) + [version]))
         run["gpus"] = sorted(set(run.get("gpus", [run["gpu"]]) + [gpu]))
+        run.setdefault("sessions", []).append({
+            "gpu": gpu, "ollama": version, "runtime": runtime_versions(),
+            "log_bytes_before": self.log.stat().st_size if self.log.exists() else 0,
+        })
         write_json(self.run_file, run)
         print("Модель", self.model, "· сборка", digest[:12], "· Ollama", version)
 
@@ -253,6 +269,7 @@ class Session:
         run_hash = checkpoint.digest(manifest)
         if (not summary.get("run_complete") or summary.get("checkpoint_sha256") != sha(raw)
                 or config.get("run_id") != run_hash or manifest["package_sha256"] != self.identity["package_sha256"]
+                or manifest.get("completion_policy") != response_quality.COMPLETION_POLICY
                 or config.get("model_revision") != run["model_digest"]
                 or manifest["model"]["model_digest"] != run["model_digest"]
                 or manifest["model"]["temperature"] != self.cfg["temperature"]
@@ -272,7 +289,8 @@ class Session:
                 for meta, limit in ((answer, 400), (judge, 32)):
                     if meta is None and limit == 32:
                         continue
-                    if (not meta or meta.get("think_requested") is not self.think
+                    if (not meta or meta.get("completion") != ollama_completion(meta)
+                            or meta.get("think_requested") is not self.think
                             or meta.get("num_predict") != limit or (self.think is False and meta.get("has_thinking"))):
                         raise RuntimeError("Нарушены настройки генерации")
         return rows
