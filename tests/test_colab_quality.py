@@ -261,7 +261,9 @@ def test_colab_command_resume_and_archive_offline(tmp_path, monkeypatch, name):
 @pytest.mark.parametrize("name", ["Qwen", "Llama", "Gemma"])
 def test_transfer_notebook_uses_same_pinned_engine(name, monkeypatch):
     path = reports.ROOT / "notebooks" / "Colab-transfer.ipynb"
-    cells = json.loads(path.read_bytes())["cells"]
+    notebook = json.loads(path.read_bytes())
+    assert notebook["metadata"]["colab"]["name"] == path.name
+    cells = notebook["cells"]
     code = ["".join(c["source"]) for c in cells if c["cell_type"] == "code"]
     assert len(code) == 4 and len({c["id"] for c in cells}) == len(cells)
     for step in code:
