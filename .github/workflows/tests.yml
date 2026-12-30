@@ -30,7 +30,13 @@ jobs:
       - name: Установить пакет и тестовые зависимости
         run: python -m pip install -e ".[dev]"
       - name: Проверить импорты и ошибки Python
-        run: python -m ruff check ctxauth scripts/colab_*.py scripts/compare_quality.py tests/test_colab_quality.py tests/test_engineering.py tests/test_paired_stats.py tests/test_journal.py tests/test_model_reliability.py
+        run: >-
+          python -m ruff check ctxauth scripts/colab_*.py scripts/compare_quality.py
+          scripts/compare_colab_results.py scripts/journal_io.py scripts/experiment_endtoend.py
+          scripts/experiment_generalization.py scripts/experiment_curve.py scripts/verify_transfer.py
+          scripts/transfer_experiment.py tests/test_colab_quality.py tests/test_engineering.py
+          tests/test_paired_stats.py tests/test_journal*.py tests/test_model_reliability.py
+          tests/test_experiment_protocol.py tests/test_transfer.py
       - name: Проверить типы фильтра, обучения и оценки
         run: python -m mypy
       - name: Проверить фильтр и эксперименты без внешних моделей
