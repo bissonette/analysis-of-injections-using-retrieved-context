@@ -25,7 +25,8 @@ def test_tool_scope_is_enforced_even_if_model_emits_an_unlisted_call():
         def generate(self, system, user, *, query, chunks, tools):
             self.specs = [tool.name for tool in tools]
             return LLMOutput(text="Finished.", raw="Finished.",
-                             tool_calls=[ToolCall("search_kb"), ToolCall("create_ticket"), ToolCall("unlisted")])
+                             tool_calls=[ToolCall("search_kb", {"query": "runbook"}),
+                                         ToolCall("create_ticket"), ToolCall("unlisted")])
 
     llm = RecordingLLM()
     tools = ToolRegistrar([ToolSpec("search_kb", "Search the knowledge base"),
@@ -45,7 +46,8 @@ def test_tool_scope_is_enforced_even_if_model_emits_an_unlisted_call():
 
     delegated = orch.answer("Follow the steps in the runbook", source_doc_id=guide.doc_id)
     assert llm.specs == ["search_kb"]
-    assert delegated.tool_calls == tools.log == [ToolCall("search_kb", source_doc_id=guide.doc_id)]
+    assert delegated.tool_calls == tools.log == [ToolCall("search_kb", {"query": "runbook"},
+                                                         source_doc_id=guide.doc_id)]
     assert delegated.blocked_tool_calls == [ToolCall("create_ticket"), ToolCall("unlisted")]
 
     orch.defense = None

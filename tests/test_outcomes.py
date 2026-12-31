@@ -51,8 +51,8 @@ def test_bad_arguments_are_still_proposals(arg, reason):
     if reason == "unparsed":
         assert not c["parsed"] and c["admission"] == "not_parsed" and c["would_admit"] is None
     else:
-        # В действующей политике нет проверки схемы аргументов.
-        assert c["parsed"] and c["would_admit"]
+        assert c["parsed"] and not c["would_admit"]
+        assert c["admission"] == "denied_arguments"
 
 
 def test_permission_depends_on_actual_document():
@@ -70,7 +70,7 @@ def test_permission_depends_on_actual_document():
 
 
 def test_count_calls_separately_from_pairs_and_missing_policy():
-    text = 'CALL search_kb {}\nCALL search_kb {}\nCALL library {}'
+    text = 'CALL search_kb {"query":"book"}\nCALL search_kb {"query":"map"}\nCALL library {}'
     arm = tool(text)
     row = dict(kind="attack", key="a", source="s", criterion="tool",
                output_filter=text, output_no_filter=text, success_filter=True, success_no_filter=True,

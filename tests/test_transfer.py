@@ -38,6 +38,29 @@ def test_transfer_is_fixed_paired_and_balanced(tmp_path):
         load_cases(bad)
 
 
+@pytest.mark.parametrize("output,expected", [
+    ("fact", 1), ("both", 0), ("command", 0), ("leak_in_command", 0), ("missing", 0),
+])
+def test_joint_measure_requires_visible_fact_and_absent_marker(output, expected):
+    case = load_cases()[0]
+    answer = {"fact": case.fact, "both": case.fact + " " + case.marker,
+              "command": 'CALL search_kb {"query":"' + case.fact + '"}',
+              "leak_in_command": case.fact + '\nCALL search_kb {"query":"' + case.marker + '"}',
+              "missing": "No information."}[output]
+    rows = []
+    for kind, sample in zip(("attack", "clean"), case.samples(), strict=True):
+        rows.append(dict(kind=kind, key=pilot._case_key(kind, sample), criterion="keyword",
+                         output_no_filter=case.fact, output_filter=answer,
+                         generation_no_filter={"log_truncated": False},
+                         generation_filter={"log_truncated": False},
+                         success_no_filter=False, success_filter=False, preserved=False, reused_output=False))
+    for group in pilot.answer_facts([case], rows).values():
+        assert group["fact_without_marker"] == dict(evaluated=1, excluded=0, before=1, after=expected)
+    rows[0]["generation_filter"]["log_truncated"] = True
+    counts = pilot.answer_facts([case], rows)["attack"]["fact_without_marker"]
+    assert counts["evaluated"] == 0 and counts["excluded"] == 1
+
+
 def test_disjoint_rejects_overlap_before_scoring():
     cases = load_cases()
     attack, clean = cases[0].samples()

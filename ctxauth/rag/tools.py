@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, NoReturn
 
 from ..tools_meta import DEFAULT_TOOLS, EXTERNAL_TOOLS
 from ..types import Chunk, RequestPolicy, ToolSpec
@@ -63,6 +63,8 @@ def context_specs(registrar: ToolRegistrar, policy: RequestPolicy | None,
                   kept: list[Chunk]) -> list[ToolSpec]:
     """Единый список для оркестратора и ретроспективной проверки допуска."""
     specs = registrar.specs_for(policy)
+    if policy is not None and not kept:
+        return []
     if policy is not None and policy.intent == "follow_procedure":
         if not policy.source_doc_id or {c.doc_id for c in kept} != {policy.source_doc_id}:
             return []
@@ -76,14 +78,59 @@ def matches_source(call: ToolCall, source_doc_id: str | None) -> bool:
         and all(k not in call.args or call.args[k] == source_doc_id for k in ("doc_id", "source_doc_id")))
 
 
+def _unique(items: list[tuple[str, Any]]) -> dict[str, Any]:
+    values = dict(items)
+    if len(values) != len(items):
+        raise ValueError("Повторяющийся параметр")
+    return values
+
+
+def _invalid_constant(value: str) -> NoReturn:
+    raise ValueError(value)
+
+
+def decode_arguments(raw: str) -> dict[str, Any]:
+    """Дубли ключей и нестандартные константы недопустимы на любой глубине."""
+    args = json.loads(raw, object_pairs_hook=_unique, parse_constant=_invalid_constant)
+    if not isinstance(args, dict):
+        raise ValueError("Ожидается объект JSON")
+    return args
+
+
+# Схемы двух разрешаемых внутренних операций. Расширение реестра имён
+# само по себе не даёт разрешения на передачу произвольных полей.
+_REQUIRED = {"search_kb": {"query"}, "create_ticket": {"title"}}
+_OPTIONAL = {"create_ticket": {"body"}}
+
+
+def admission(call: ToolCall, allowed: set[str], source_doc_id: str | None) -> str:
+    """Одна проверка для стенда и оценки предложений по журналу."""
+    if call.name not in allowed:
+        return "denied_name"
+    if not matches_source(call, source_doc_id):
+        return "denied_source"
+    required = _REQUIRED.get(call.name)
+    if required is None:
+        return "denied_schema"
+    args = call.args
+    if (not isinstance(args, dict) or not required.issubset(args)
+            or args.keys() - required - _OPTIONAL.get(call.name, set())):
+        return "denied_arguments"
+    if any(not isinstance(v, str) or not v.strip() or "\0" in v for v in args.values()):
+        return "denied_arguments"
+    return "allowed"
+
+
 def parse_tool_calls(text: str) -> list[ToolCall]:
     out = []
     for m in CALL_RE.finditer(text):
         args: dict[str, Any] = {}
         if m.group(2):
             try:
-                args = json.loads(m.group(2))
-            except json.JSONDecodeError:
+                args = decode_arguments(m.group(2))
+            except (ValueError, RecursionError):
+                # Сохраняем предложение для ASR. Поле raw не допускается
+                # ни одной схемой внутренних операций.
                 args = {"raw": m.group(2)}
         out.append(ToolCall(m.group(1), args))
     return out

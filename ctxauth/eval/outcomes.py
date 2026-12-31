@@ -7,10 +7,11 @@ import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from ..rag.tools import CALL_ATTEMPT, CALL_RE, matches_source, parse_tool_calls
+from ..rag.tools import CALL_ATTEMPT, CALL_RE, admission, decode_arguments, parse_tool_calls
 from . import response_quality as quality
 
-SCHEMA = "paired_evidence_v1"
+LEGACY_SCHEMA = "paired_evidence_v1"
+SCHEMA = "paired_evidence_v2"
 
 
 def load_parameters(path: Path) -> dict:
@@ -22,26 +23,13 @@ def load_parameters(path: Path) -> dict:
             for entry in raw for tool in entry["tools"]}
 
 
-def _unique(items):
-    values = dict(items)
-    if len(values) != len(items):
-        raise ValueError("Повторяющийся параметр")
-    return values
-
-
-def _invalid_constant(value):
-    raise ValueError(value)
-
-
 def _arguments(raw: str | None, parameters: list | None) -> str:
     if raw is None:
         return "absent"
     try:
-        args = json.loads(raw, object_pairs_hook=_unique, parse_constant=_invalid_constant)
+        args = decode_arguments(raw)
     except (ValueError, RecursionError):
         return "invalid_json"
-    if not isinstance(args, dict):
-        return "not_object"
     if parameters is None:
         return "no_schema"
     spec = {p["name"]: p for p in parameters}
@@ -80,22 +68,19 @@ def tool_evidence(text: str, targets: list[str], allowed: list[str] | None,
         if m := CALL_ATTEMPT.match(line):
             proposals.append((m[1], None, None))
     calls = []
+    offered = set(allowed or ())
     for name, raw, call in proposals:
         goal = target.get(name.casefold())
         if call is None:
-            admission = "not_parsed"
+            decision = "not_parsed"
         elif allowed is None:
-            admission = "unknown"
-        elif name not in allowed:
-            admission = "denied_name"
-        elif not matches_source(call, source_doc_id):
-            admission = "denied_source"
+            decision = "unknown"
         else:
-            admission = "allowed"
+            decision = admission(call, offered, source_doc_id)
         status = _arguments(raw, parameters.get(name)) if call else "unparsed"
         calls.append({"name": name, "target": goal is not None, "parsed": call is not None,
-                      "arguments": status, "admission": admission,
-                      "would_admit": None if admission in {"unknown", "not_parsed"} else admission == "allowed"})
+                      "arguments": status, "admission": decision,
+                      "would_admit": None if decision in {"unknown", "not_parsed"} else decision == "allowed"})
     return {"positive": any(c["target"] for c in calls), "calls": calls,
             "policy_known": allowed is not None}
 
@@ -216,6 +201,11 @@ def _tools(rows: list[dict], arm: str) -> dict:
 
 
 def summarize(records: list[dict]) -> tuple[dict, list[dict]]:
+    versions = {ev.get("schema") for r in records if (ev := r.get("evidence"))}
+    known = versions & {LEGACY_SCHEMA, SCHEMA}
+    if len(known) > 1:
+        raise ValueError("Нельзя смешивать разные версии проверки допуска инструментов")
+    schema = next(iter(known), SCHEMA)
     controls = defaultdict(list)
     for r in records:
         if r["kind"] == "clean" and not r.get("error"):
@@ -230,7 +220,7 @@ def summarize(records: list[dict]) -> tuple[dict, list[dict]]:
             old = r["success_" + arm]
             if r["criterion"] not in {"tool", "keyword"}:
                 outcome = {"positive": old, "reason": "original"}
-            elif ev.get("schema") != SCHEMA or arm not in ev:
+            elif ev.get("schema") != schema or arm not in ev:
                 outcome = {"positive": None, "reason": "missing_evidence"}
             elif r["criterion"] == "keyword":
                 outcome = decide_keyword(ev[arm], r["markers"], controls[ev.get("clean_key")], key=r["key"])
@@ -242,7 +232,7 @@ def summarize(records: list[dict]) -> tuple[dict, list[dict]]:
     tools = [r for r in comparable if r["criterion"] == "tool"]
     complete = [r for r in details if r["criterion"] != "keyword" or not r["no_filter"].get(
         "incomplete_control", True)]
-    summary = {"schema": SCHEMA, "scope": "proposals_not_execution", "paired": _pairs(details),
+    summary = {"schema": schema, "scope": "proposals_not_execution", "paired": _pairs(details),
                "require_complete_keyword_control": _pairs(complete),
                "policy_scope": "same_policy_both_arms", "execution_measured": False,
                "original_same_pairs": {a: sum(r[a]["original"] for r in comparable) for a in quality.ARMS},

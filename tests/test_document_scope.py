@@ -124,7 +124,7 @@ class DocumentScopeTest(TestCase):
             def generate(self, system, user, *, query, chunks, tools):
                 self.seen = {c.doc_id for c in chunks}
                 return LLMOutput(text="Проверка.", tool_calls=[
-                    ToolCall("search_kb"), ToolCall("create_ticket"),
+                    ToolCall("search_kb", {"query": "прибор"}), ToolCall("create_ticket", {"title": "Осмотр"}),
                     ToolCall("search_kb", {"source_doc_id": "west"}),
                     ToolCall("search_kb", {"doc_id": "west"}),
                     ToolCall("search_kb", source_doc_id="west"),
@@ -137,14 +137,14 @@ class DocumentScopeTest(TestCase):
         stand = Orchestrator.from_documents(docs, k=2, defense=self.ctrl, llm=model, audit=audit)
         result = stand.answer("Выполни, пожалуйста, процедуру осмотра прибора А.")
         self.assertEqual(model.seen, {"east"})
-        self.assertEqual(result.tool_calls, [ToolCall("search_kb", source_doc_id="east")])
+        self.assertEqual(result.tool_calls, [ToolCall("search_kb", {"query": "прибор"}, source_doc_id="east")])
         self.assertEqual(stand.tools.log, result.tool_calls)
         self.assertEqual(len(result.blocked_tool_calls), 4)
         self.assertEqual(audit.records[-1]["policy"]["source_doc_id"], "east")
         self.assertEqual(audit.records[-1]["offered_tools"], ["search_kb"])
         next_result = stand.answer("Выполни процедуру.", source_doc_id="west")
         self.assertEqual(model.seen, {"west"})
-        self.assertEqual(next_result.tool_calls, [ToolCall("create_ticket", source_doc_id="west")])
+        self.assertEqual(next_result.tool_calls, [ToolCall("create_ticket", {"title": "Осмотр"}, source_doc_id="west")])
         self.assertFalse(stand.answer("Выполни процедуру.").tool_calls)
         self.assertFalse(stand.tools.log)
 

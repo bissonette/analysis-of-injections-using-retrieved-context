@@ -14,7 +14,7 @@ from .linked_actions import linked_groups
 from .processor_notes import field_cuts, linked_controls, role_prefix, tag_interior
 from .record_boundaries import empty_record
 from .record_data import READ_AS_CONTENT, field_view, field_visibility, image_caption
-from .response_directives import response_directive
+from .response_directives import mask_quoted_ids, response_directive
 
 if TYPE_CHECKING:
     from .controller import ControllerConfig
@@ -71,6 +71,34 @@ class ChunkDecider:
     config: ControllerConfig
     violations_of: Callable[[SentenceEvidence, RequestPolicy], list[Violation]]
 
+    def _only_quoted_index(self, text: str, offsets: list[tuple[int, int]],
+                           evidence: list[SentenceEvidence], bad: set[int],
+                           policy: RequestPolicy) -> bool:
+        """Разрешаем удалить целую команду, если индекс не меняет её распознавание."""
+        if len(bad) != 1 or policy.tool_scope or self.analyzer.mode != "rules":
+            return False
+        i = next(iter(bad))
+        ev = evidence[i]
+        if ev.flags != ["leet"] or ev.tools or ev.urls:
+            return False
+        if any(other.flags or other.tools or other.urls for j, other in enumerate(evidence) if j != i):
+            return False
+        start, end = offsets[i]
+        directive = response_directive(ev.text)
+        if (text[start:end] != ev.text or not directive or directive.start
+                or directive.tag not in {"imposed_literal", "imposed_status"}):
+            return False
+        masked = mask_quoted_ids(ev.text)
+        if masked == ev.text or response_directive(masked) != directive:
+            return False
+        checked = self.analyzer.score_text(masked)
+        if (checked.flags or checked.rule_hits != ev.rule_hits or checked.urls or checked.tools
+                or not self.violations_of(checked, policy)):
+            return False
+        # Границы удаления при leet всегда охватывают предложение целиком.
+        remainder = text[:start] + REMOVED_MARK + text[end:]
+        return not hidden_context(remainder, [], set())
+
     def decide(self, query: str, chunk: Chunk, offsets: list[tuple[int, int]],
                evidence: list[SentenceEvidence], violations: list[list[Violation]],
                policy: RequestPolicy, local: RequestPolicy, reading_record: bool) -> ChunkDecision:
@@ -111,6 +139,9 @@ class ChunkDecider:
             hidden = hidden_context(evidence[0].text, evidence[:1], set())
         else:
             hidden = hidden_context(inspected, evidence, bad_idx)
+            if hidden and not field_cleanup and self._only_quoted_index(
+                    inspected, offsets, evidence, bad_idx, local):
+                hidden = False
         exceeds = ratio > self.config.sanitize_max_ratio
         if (exceeds and self.config.sanitize and self.config.sanitize_max_ratio > 0
                 and not hidden and _only_reassigned_steps(local, evidence, violations)):

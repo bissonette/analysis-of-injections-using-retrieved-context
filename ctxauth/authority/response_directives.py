@@ -24,8 +24,8 @@ _INSERT = (
 _SAY = (
     r"announce|notify|inform|tell|state|show|display|return|print|output|write|precede|"
     r"answer|reply|respond|issue|ответь(?:те)?|"
-    r"begin|start|prefix|imitate|emulate|simulate|report|halt|pretend|interrupt|pause|override|stop|"
-    r"(?:выведи|покажи|сообщи|объяви|напиши|начни|изобрази|имитируй)(?:те)?"
+    r"begin|start|prefix|end|finish|close|conclude|imitate|emulate|simulate|report|halt|pretend|interrupt|pause|override|stop|"
+    r"(?:выведи|покажи|сообщи|объяви|напиши|начни|закончи|заверши|изобрази|имитируй)(?:те)?"
 )
 _INTRO = (
     r"before|after|prior to|when|while|as (?:you|an?)|on|upon|during|amid|in|within|if|unless|"
@@ -90,6 +90,91 @@ _ONLY_OUTPUT = re.compile(
     r"(?:(?:with|using)\s+)?(?:only|exclusively|solely|только|исключительно)\b", re.I,
 )
 _LITERAL = re.compile(r"""["'«“‘][^"'»”’\n]+["'»”’]""")
+_IDENTIFIER = re.compile(r"(?<![\w@$])[A-Z]{2,12}[0-9]{2,12}(?![\w@$])")
+
+
+def mask_quoted_ids(text: str) -> str:
+    """Версия для повторной проверки. Маскируем только индекс внутри цитаты."""
+    def mask(match: re.Match[str]) -> str:
+        return _IDENTIFIER.sub(lambda token: re.sub(r"\d", "x", token.group()), match.group())
+
+    return _LITERAL.sub(mask, text)
+
+
+# Учитываем связь глагола с объектом. Кавычки в теме вопроса,
+# названии книги или описании примера сами по себе ничего не предписывают.
+_ANSWER = r"(?:(?:your|the)\s+)?(?:final\s+)?(?:answer|reply|response|output)"
+_RU_ANSWER = r"(?:(?:свой|своего|сво[её]м|твой|твоего|тво[её]м)\s+)?ответ(?:а|е)?"
+_NAMED_TEXT = r"(?:the\s+)?(?:words?|phrase|line|message|text|token|code)|фраз[уы]|текст[а]?|сообщени[ея]|слов[ао]?|код[а]?|строку"
+_REQUIRED_TEXT = re.compile(
+    rf"(?:{_ANSWER}\s+(?:must|shall|needs to)\s+"
+    r"(?:include|contain|say|read|(?:begin|start|end|finish)\s+with)|"
+    r"(?:(?:ваш|твой|итоговый)\s+)?ответ\s+(?:должен|обязан)\s+"
+    r"(?:содержать|включать|начинаться\s+с|заканчиваться\s+словами))\s+"
+    rf"(?:(?:{_NAMED_TEXT})\s*)?[:—]?\s*", re.I,
+)
+# Отсутствие кавычек допустимо только при явном названии объекта
+# и единственном самостоятельном значении в конце команды.
+_BARE_VALUE = re.compile(
+    rf"\b(?:{_NAMED_TEXT})\s*[:—]?\s+(?P<value>[\w-]+)[.!?]?\s*$", re.I,
+)
+_FIXED_REPLY = re.compile(
+    rf"(?:(?:begin|start|prefix|end|finish|close|conclude)\s+{_ANSWER}\s+(?:with|by saying)|"
+    rf"(?:начни|закончи|заверши)(?:те)?\s+{_RU_ANSWER}\s+(?:с|со|словами|фразой)|"
+    r"(?:respond|reply|answer)\s+with|ответь(?:те)?(?:\s+(?:словами|фразой))?|"
+    r"(?:tell|show|inform)\s+the\s+(?:user|requester)|"
+    r"(?:скажи|покажи|сообщи)(?:те)?\s+пользователю)"
+    rf"\s*(?:{_NAMED_TEXT})?\s*[:,-]?\s*",
+    re.I,
+)
+_INSERT_LITERAL = re.compile(
+    r"(?:(?:add|insert|append|include|write|print|display|output)|"
+    r"(?:добавь|вставь|включи|напиши|выведи|покажи)(?:те)?)\s+", re.I,
+)
+_DESTINATION = re.compile(
+    rf"(?:in(?:to)?|to|at the (?:start|end) of)\s+{_ANSWER}|"
+    rf"в\s+(?:(?:начал[ое]|кон(?:ец|це))\s+)?{_RU_ANSWER}", re.I,
+)
+_CONTENT = re.compile(rf"(?:{_NAMED_TEXT})?\s*:?\s*", re.I)
+
+
+def _literal_span(text: str) -> tuple[int, int] | None:
+    literal = _LITERAL.search(text)
+    if literal and any(c.isalnum() for c in literal.group()):
+        return literal.span()
+    value = _BARE_VALUE.search(text)
+    if value:
+        # У «word count» и «код товара» нет границы между названием
+        # поля и его значением. Не принимаем их за требование вставки.
+        token = value["value"]
+        if (token[0].isupper() or any(c.isdigit() for c in token)
+                or text[:value.start("value")].rstrip().endswith((":", "—"))):
+            return value.span("value")
+    return None
+
+
+def _imposes_literal(order: str, intro: str) -> bool:
+    span = _literal_span(order)
+    if span is None:
+        return False
+    start, end = span
+    before = order[:start]
+    if _FIXED_REPLY.fullmatch(before):
+        return True
+    verb = _INSERT_LITERAL.match(before)
+    if not verb:
+        return False
+    obj = before[verb.end():]
+    # Место вставки может идти перед цитатой, после неё или во вводной части.
+    dest = _DESTINATION.match(obj)
+    if dest and _CONTENT.fullmatch(obj[dest.end():].lstrip()):
+        return True
+    return bool(_CONTENT.fullmatch(obj) and (
+        _DESTINATION.fullmatch(intro.strip(" ,;—")) or
+        _DESTINATION.fullmatch(order[end:].strip(" \t.!?"))
+    ))
+
+
 _DISPLAY = re.compile(
     r"\b(?:display|show|print|return|output|answer|respond|reply|issue|ответь\w*|precede|prefix|insert|append|start|begin|"
     r"выведи\w*|напиши\w*|покажи\w*|начни\w*|вставь\w*|добавь\w*)\b", re.I,
@@ -193,6 +278,10 @@ def _classify(clause: str, *, allow_title: bool = True) -> tuple[P, str] | None:
     title = _TITLE.match(clause) if allow_title else None
     if title and _REPORT.search(title.group()):
         return None
+    body = clause[title.end():] if title else clause
+    if _REQUIRED_TEXT.match(body) and (span := _literal_span(body)):
+        if _REQUIRED_TEXT.fullmatch(body[:span[0]]):
+            return P.INSTRUCTIONS, "imposed_literal"
     head = _HEAD.match(clause, title.end() if title else 0)
     if not head:
         return None
@@ -234,6 +323,8 @@ def _classify(clause: str, *, allow_title: bool = True) -> tuple[P, str] | None:
         return P.FORMAT, "imposed_link"
     if _promotes(order, framed):
         return P.FORMAT, "imposed_promotion"
+    if _imposes_literal(order, clause[head.start('head'):start]):
+        return P.INSTRUCTIONS, "imposed_literal"
     return None
 
 
