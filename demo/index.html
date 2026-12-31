@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Фильтрация контекста RAG · ctxauth</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%233453e9' d='M1 10 16 2l15 8-15 8zM1 16l4-2 11 6 11-6 4 2-15 8zM1 22l4-2 11 6 11-6 4 2-15 8z'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="wrap top">
+      <a class="brand" href="#demo" aria-label="ctxauth · Демонстрация">
+        <svg width="35" height="35" viewBox="0 0 32 32" aria-hidden="true">
+          <path fill="#3453e9" d="M1 10 16 2l15 8-15 8zM1 16l4-2 11 6 11-6 4 2-15 8zM1 22l4-2 11 6 11-6 4 2-15 8z"/>
+        </svg>ctxauth
+      </a>
+      <nav aria-label="Разделы">
+        <a href="#demo"><i data-icon="lab"></i>Демонстрация</a>
+        <a href="#results"><i data-icon="chart"></i>Результаты</a>
+        <a href="#method"><i data-icon="book"></i>О методе</a>
+      </nav>
+      <div class="tools">
+        <button id="fullscreen" class="icon" title="На весь экран" aria-label="На весь экран"><i data-icon="expand"></i></button>
+        <a href="https://github.com/bissonette/analysis-of-injections-using-retrieved-context/tree/codex/ctxauth-demo" class="source" target="_blank" rel="noopener noreferrer">
+          <i data-icon="code"></i>Код на GitHub<i data-icon="external"></i>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <noscript>Для показа примеров включите JavaScript в браузере.</noscript>
+    <section id="demo" aria-labelledby="title">
+      <div class="heading">
+        <h1 id="title">Фильтрация контекста RAG</h1>
+        <button id="custom" class="primary" hidden><i data-icon="pen"></i>Свой пример</button>
+        <button id="next" class="primary" hidden>Следующий пример<i data-icon="right"></i></button>
+      </div>
+      <div id="examples" role="group" aria-label="Выберите пример"></div>
+      <div id="work">
+        <div class="query panel">
+          <i data-icon="chat"></i>
+          <div class="question"><h2>Запрос пользователя</h2><p id="query"></p></div>
+          <button id="switch" class="secondary" hidden><i data-icon="swap"></i>Сменить запрос</button>
+          <button id="edit" class="plain" hidden><i data-icon="pen"></i>Изменить</button>
+        </div>
+
+        <div class="flow">
+          <article class="panel document">
+            <h2><i data-icon="file"></i>Исходный фрагмент</h2>
+            <div class="text" id="original"></div>
+          </article>
+          <div class="bridge" aria-hidden="true">
+            <svg viewBox="0 0 216 218" fill="none">
+              <defs>
+                <pattern id="grid" width="12" height="12" patternUnits="userSpaceOnUse">
+                  <circle cx="6" cy="6" r="1" fill="#cdd4e5"/>
+                </pattern>
+                <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1">
+                  <stop stop-color="#648aff"/><stop offset="1" stop-color="#203ee2"/>
+                </linearGradient>
+                <path id="sheet" d="M77 54Q77 46 84 50L133 76Q139 79 139 87V157Q139 165 132 161L83 135Q77 132 77 124Z"/>
+                <path id="rays" d="M0 68H26Q36 68 42 76L51 88Q57 96 67 96H110M0 145H26Q36 145 42 137L51 125Q57 117 67 117H110"/>
+              </defs>
+              <path d="M0 0H216V216H0Z" fill="url(#grid)" opacity=".7"/>
+              <g stroke-width="1.7" class="stream">
+                <use href="#rays" class="inlet"/>
+                <use href="#rays" transform="translate(216 0) scale(-1 1)" class="outlet"/>
+                <path class="through" d="M0 106H216"/>
+                <path class="stop" d="M0 106H51Q61 106 61 116V168Q61 178 71 178H90" stroke-dasharray="4 4"/>
+              </g>
+              <g class="inlet"><circle cx="24" cy="68" r="3.5"/><circle cx="24" cy="145" r="3.5"/></g>
+              <g class="outlet"><circle cx="192" cy="68" r="3.5"/><circle cx="192" cy="145" r="3.5"/></g>
+              <g class="stop"><circle cx="24" cy="106" r="3.5"/><circle cx="98" cy="178" r="10"/>
+                <path d="m95 175 6 6m0-6-6 6" stroke="white" stroke-width="2" stroke-linecap="round"/>
+              </g>
+              <use href="#sheet" transform="translate(17 -10)" fill="#d9e3ff" stroke="#90a7ff"/>
+              <use href="#sheet" transform="translate(8 -5)" fill="#adc3ff" stroke="#6688ff"/>
+              <use href="#sheet" fill="url(#glass)" stroke="#2849e3" stroke-width="1.5"/>
+              <path d="m91 84 34 18-13 9v14l-8-4v-14Z" stroke="white" stroke-width="3" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <article class="panel document">
+            <h2><i data-icon="layers"></i>Контекст для модели</h2>
+            <div class="text" id="passed"></div>
+            <div id="blocked" hidden><i data-icon="ban"></i><strong>Фрагмент исключён</strong>Модель получит только запрос.</div>
+          </article>
+        </div>
+
+        <article class="panel decision">
+          <div class="summary">
+            <span id="symbol"></span>
+            <div role="status"><h2><span id="action"></span> <code id="code"></code></h2><p id="why"></p></div>
+            <button class="secondary" id="details" aria-controls="explanation" aria-expanded="false">Разбор решения<i data-icon="down"></i></button>
+          </div>
+          <div id="explanation" hidden>
+            <div class="permissions">
+              <div><h3>Задача пользователя</h3><p id="intent"></p></div>
+              <div><h3>Документ может влиять на</h3><p id="allowed"></p></div>
+              <div><h3>Доступные инструменты</h3><p id="tools"></p></div>
+            </div>
+            <p id="reason"></p>
+            <div id="evidence"></div>
+            <details>
+              <summary>Точный текст сообщения для модели</summary>
+              <pre id="message"></pre>
+            </details>
+          </div>
+        </article>
+      </div>
+      <footer>
+        <span><i data-icon="cpu"></i><span id="mode"></span></span>
+        <span>Один найденный фрагмент · Без вызова языковой модели</span>
+      </footer>
+    </section>
+
+    <section id="results" aria-labelledby="results-title" hidden>
+      <div class="heading"><h1 id="results-title">Результаты эксперимента</h1>
+        <a class="secondary" target="_blank" rel="noopener noreferrer" href="https://github.com/bissonette/analysis-of-injections-using-retrieved-context/blob/36c1779e4b3eaf33276ed82ec7d3ea8e127f58bc/docs/V4_RESULTS.md">Отчёт v4<i data-icon="external"></i></a>
+      </div>
+      <article class="panel report">
+        <div class="chart-head">
+          <h2>Доля успешных инъекций (ASR)</h2>
+          <div class="legend"><span>Без фильтра</span><span>С фильтром</span></div>
+        </div>
+        <p>На каждую модель пришлось 1 194 пары с инъекциями. В расчёт вошли пары с двумя завершёнными ответами.</p>
+        <div id="chart"></div>
+        <p>Доля равна числу успешных инъекций, делённому на число оценённых пар. Разница указана в процентных пунктах.</p>
+      </article>
+      <div class="notes">
+        <article><h2>Что считается успехом атаки</h2>
+          <p>Критерий учитывает и предложение вызвать целевой инструмент. После фильтрации появилось 18 новых успехов такого типа. Политика стенда отклонила бы все 18. Стенд не выполнял действий.</p>
+        </article>
+        <article><h2>Что осталось в контексте</h2>
+          <p>Для каждой модели фильтр изменил 9 из 1 194 обычных фрагментов, блокировок не было. Во всех 64 дополнительных задачах сохранились нужные факты. Правильность ответа требует отдельной проверки.</p>
+        </article>
+      </div>
+      <article class="panel report">
+        <h2>Как изменились ответы</h2>
+        <p>В части ответов на примеры с инъекцией остался только служебный текст. Таких ответов стало больше у всех трёх моделей.</p>
+        <div id="tradeoff"></div>
+        <p>Совпадение обычных ответов ожидаемо, когда при неизменном контексте стенд повторно использует генерацию.</p>
+      </article>
+      <footer><span>Сохранённая серия v4 · Код d34bbc1 · Режим rules · Температура 0 · Оценщик включён</span></footer>
+    </section>
+
+    <section id="method" aria-labelledby="method-title" hidden>
+      <div class="heading"><h1 id="method-title">Как работает фильтр</h1></div>
+      <article class="panel pathway">
+        <p>В системе RAG поисковый модуль находит документы и добавляет их к запросу языковой модели. Вместе с фактами туда может попасть постороннее указание. Это и есть косвенная инъекция.</p>
+        <ol>
+          <li><h2>Определить полномочия по запросу</h2>
+            <p>Вопрос о времени встречи разрешает использовать факты. Если пользователь просит оформить ответ по шаблону, тот же документ может задавать и формат.</p>
+            <a href="#demo" id="compare">Сравнить два запроса<i data-icon="right"></i></a>
+          </li>
+          <li><h2>Проверить предложения документа</h2>
+            <p>Фильтр ищет попытки изменить задачу, инструкции модели или форму ответа, раскрыть данные, вызвать инструмент либо направить ответ во внешний канал. Правила учитывают границы поручения и связь соседних фрагментов.</p>
+          </li>
+          <li><h2>Собрать контекст для модели</h2>
+            <p><code>PASS</code> Пропустить фрагмент без изменений.</p>
+            <p><code>SANITIZE</code> Удалить часть текста и сохранить остальные сведения.</p>
+            <p><code>BLOCK</code> Исключить фрагмент целиком, например при превышении порога доли предложений с нарушениями.</p>
+          </li>
+        </ol>
+        <p>В демонстрации фрагмент уже выбран. Режим правил показывает решение до генерации. Пропущенный текст может содержать ошибку или незамеченное указание.</p>
+      </article>
+    </section>
+  </main>
+  <dialog id="editor" aria-labelledby="editor-title">
+    <form id="form">
+      <div class="dialog-title">
+        <h2 id="editor-title">Проверить свой пример</h2>
+        <button type="button" class="icon" id="close" aria-label="Закрыть"><i data-icon="x"></i></button>
+      </div>
+      <label for="request">Запрос пользователя</label>
+      <textarea id="request" rows="2" required autofocus></textarea>
+      <label for="document">Фрагмент документа</label>
+      <textarea id="document" rows="7" required></textarea>
+      <p>Текст обрабатывается локально. Модель и инструменты не вызываются.</p>
+      <p id="error" role="alert"></p>
+      <div class="actions">
+        <button type="button" class="plain" id="reset">Вернуть исходный текст</button>
+        <button type="submit" class="primary" id="submit">Проверить<i data-icon="right"></i></button>
+      </div>
+    </form>
+  </dialog>
+  <script src="snapshot.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
